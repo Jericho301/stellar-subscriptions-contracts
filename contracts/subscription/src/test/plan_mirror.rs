@@ -27,6 +27,7 @@ fn plan_mirror() {
         active: true,
         created_at: 42,
         description: Some(desc.clone()),
+        subscriber_count: 3,
     };
 
     let val = Val::try_from_val(&env, &original).unwrap();
@@ -44,4 +45,5 @@ fn plan_mirror() {
     assert!(mirror.active);
     assert_eq!(mirror.created_at, 42);
     assert_eq!(mirror.description, Some(desc));
+    assert_eq!(mirror.subscriber_count, 3);
 }

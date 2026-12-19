@@ -109,6 +109,7 @@ impl ReentrantPlan {
             active: true,
             created_at: env.ledger().sequence(),
             description: None,
+            subscriber_count: 0,
         }
     }
 

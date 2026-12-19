@@ -12,7 +12,7 @@
 #   CAP         a charge that would pass the cap               -> #12
 #   BATCH_CHARGE  one batch_charge over 3 subscriptions charges all 3
 #   MERCHANT_END  a charge after merchant_end                      -> #28
-#   EXPIRY        a charge after a subscribe_until expiry          -> #28
+#   EXPIRY        a charge after a subscribe_until expiry          -> #30
 #
 # Usage:  ./scripts/verify-testnet.sh        (after DEMO=1 ./scripts/deploy.sh)
 #
@@ -106,7 +106,7 @@ new_subscription() { # new_subscription <interval> <cap>  -> prints the id
 }
 
 field() { # field <id> <json-key>
-  view get_subscription --subscription_id "$1" | python3 -c \
+  view get_subscription_by_id --subscription_id "$1" | python3 -c \
     "import json,sys; print(json.load(sys.stdin)['$2'])"
 }
 
@@ -180,7 +180,8 @@ status="$(field "$M" status)"
 
 echo
 echo "== EXPIRY (subscribe_until, charge must fail with SubscriptionExpired after expires_at)"
-# Error code 28 is SubscriptionExpired (see contracts/subscription/src/errors.rs).
+# Error code 30 is SubscriptionExpired (see contracts/subscription/src/errors.rs);
+# 28 is SubscriptionMerchantEnded.
 RPC_URL="${RPC_URL:-https://soroban-testnet.stellar.org}"
 current_ledger() {
   curl -s -X POST "$RPC_URL" -H 'Content-Type: application/json' \
@@ -195,7 +196,7 @@ E="$(sub "$SUBSCRIBER_ID" subscribe_until \
 echo "  subscription #$E created, expires at ledger $EXPIRES_AT"
 expect_ok "charge before expiry succeeds" "$MERCHANT_ID" charge --merchant "$DEMO_MERCHANT" --subscription_id "$E"
 while [[ "$(current_ledger)" -lt "$EXPIRES_AT" ]]; do sleep 5; done
-expect_reject 28 "EXPIRY: charge after expires_at" "$MERCHANT_ID" charge --merchant "$DEMO_MERCHANT" --subscription_id "$E"
+expect_reject 30 "EXPIRY: charge after expires_at" "$MERCHANT_ID" charge --merchant "$DEMO_MERCHANT" --subscription_id "$E"
 
 echo
 echo "Result: $PASSED passed, $FAILED failed"

@@ -106,3 +106,16 @@ Additive, backwards-compatible changes do not need a bump. To bump:
    changed.
 4. Deploy a new plan instance and relink it, since there is no in-place
    upgrade (see above).
+
+## Pre-trial `Subscription` entries (test result)
+
+`contracts/subscription/src/test/legacy_entry_decode.rs` writes a
+`Subscription` map lacking `trial_ledgers` and `expires_at` (added in commits
+`680ea32` and `8b47ca5`) and reads it through `get_subscription`. The test
+asserts the read fails. This pins the expectation that `contracttype` structs
+are maps keyed by field name and that **missing fields do not default**. That
+contradicts the "filled in with its default" remark about `Plan` above; treat
+that remark as unverified. Caveat: the test was written without being
+compiled or run, so confirm the outcome with `cargo test` before relying on it.
+
+See also [upgrade-path.md](upgrade-path.md).

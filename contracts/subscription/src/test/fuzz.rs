@@ -18,6 +18,8 @@
 
 extern crate std;
 
+use std::boxed::Box;
+
 use proptest::prelude::*;
 use registry::{RegistryContract, RegistryContractClient};
 
@@ -321,6 +323,22 @@ proptest! {
                         st.cancelled = true;
                     }
                 }
+                Action::RefreshAllowance => {
+                    let _ = s
+                        .client
+                        .try_refresh_allowance(&s.subscriber, &s.token.address);
+                }
+                Action::SetAllowance(amount) => {
+                    // Direct approvals are not checked by the contract. They must
+                    // not affect CAP, INTERVAL or REVOCATION, which the checks
+                    // below still assert.
+                    s.token.approve(
+                        &s.subscriber,
+                        &s.client.address,
+                        &amount,
+                        &(s.ledger() + 4 * INTERVAL),
+                    );
+                }
             }
 
             // ── per-sub invariants ───────────────────────────────────────────
@@ -377,7 +395,10 @@ proptest! {
             // touch it at all. We check after every subscriber action.
             let is_subscriber_action = matches!(
                 action,
-                Action::Pause | Action::Resume | Action::Cancel
+                Action::Pause
+                    | Action::Resume
+                    | Action::Cancel
+                    | Action::RefreshAllowance
             );
             if is_subscriber_action {
                 let remaining_a = if sub_a.status.is_final() {

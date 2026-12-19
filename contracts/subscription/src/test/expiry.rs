@@ -129,6 +129,7 @@ fn a_trial_that_ends_after_expiry_makes_the_first_charge_impossible() {
     // The trial runs well past the subscription's expiry.
     let id = subscribe_until_with_trial(&s, 10 * INTERVAL, end);
     assert_eq!(s.sub(id).expires_at, end);
+    assert_eq!(s.sub(id).trial_ledgers, 10 * INTERVAL);
 
     // While the trial is still running the subscription is not chargeable.
     s.advance(INTERVAL);
@@ -153,6 +154,7 @@ fn a_trial_that_ends_before_expiry_allows_a_first_charge() {
     let trial = 2 * INTERVAL;
     let id = subscribe_until_with_trial(&s, trial, end);
     assert_eq!(s.sub(id).expires_at, end);
+    assert_eq!(s.sub(id).trial_ledgers, trial);
 
     // During the trial nothing can be charged.
     s.advance(INTERVAL);

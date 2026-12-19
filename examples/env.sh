@@ -68,6 +68,21 @@ fi
 export DEMO_TOKEN DEMO_MERCHANT DEMO_SUBSCRIBER PLAN_CONTRACT_ID SUBSCRIPTION_CONTRACT_ID
 
 # ---------------------------------------------------------------------------
+# Optional demo variables used by the example scripts.
+# ---------------------------------------------------------------------------
+# Default plan id (overridable via PLAN_ID) and subscription id (empty unless
+# provided by the caller, e.g. SUBSCRIPTION_ID=... ./examples/charge.sh).
+DEMO_PLAN_ID="${PLAN_ID:-${DEMO_PLAN_ID:-}}"
+SUBSCRIPTION_ID="${SUBSCRIPTION_ID:-}"
+
+# Default plan parameters (in stroops / ledgers).
+PLAN_AMOUNT="${PLAN_AMOUNT:-10000000}"
+INTERVAL_LEDGERS="${INTERVAL_LEDGERS:-720}"
+DEFAULT_CAP="${DEFAULT_CAP:-120000000}"
+
+export DEMO_PLAN_ID SUBSCRIPTION_ID PLAN_AMOUNT INTERVAL_LEDGERS DEFAULT_CAP
+
+# ---------------------------------------------------------------------------
 # Stellar CLI configuration.
 # ---------------------------------------------------------------------------
 # The source account used to sign invocations. Defaults to the demo subscriber

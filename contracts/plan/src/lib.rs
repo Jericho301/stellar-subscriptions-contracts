@@ -388,7 +388,7 @@ impl PlanContract {
             if out.len() >= limit {
                 break;
             }
-            let plan = storage::read_plan(&env, ids.get(i).unwrap())?;
+            let plan = storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?;
             if plan.active {
                 out.push_back(plan);
             }
@@ -426,7 +426,7 @@ impl PlanContract {
         let end = start.checked_add(limit).ok_or(Error::Overflow)?;
         let len = ids.len();
         for i in start..end.min(len) {
-            out.push_back(storage::read_plan(&env, ids.get(i).unwrap())?);
+            out.push_back(storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?);
         }
         Ok(out)
     }
@@ -458,7 +458,7 @@ impl PlanContract {
             return Ok(Vec::new(&env));
         }
         for i in offset..end.min(len) {
-            out.push_back(storage::read_plan(&env, ids.get(i).unwrap())?);
+            out.push_back(storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?);
         }
         Ok(out)
     }

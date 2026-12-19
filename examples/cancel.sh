@@ -11,7 +11,7 @@
 #      subscription can no longer be charged.
 #
 # Usage:
-#   ./examples/cancel.sh
+#   SUBSCRIPTION_ID=<id> ./examples/cancel.sh
 #
 # Prerequisites:
 #   - The contract must already be deployed and initialised on Testnet
@@ -22,6 +22,12 @@
 
 set -euo pipefail
 
+if [[ -z "${SUBSCRIPTION_ID:-}" ]]; then
+  echo "ERROR: SUBSCRIPTION_ID is required." >&2
+  echo "Usage: SUBSCRIPTION_ID=<id> ./examples/cancel.sh" >&2
+  exit 1
+fi
+
 # Resolve the examples directory so the script works from any CWD.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -29,9 +35,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 echo "==> Cancelling subscription"
-echo "    Contract:   ${SUBSCRIPTION_CONTRACT_ID}"
-echo "    Subscriber: ${DEMO_SUBSCRIBER}"
-echo "    Plan:       ${DEMO_PLAN_ID}"
+echo "    Contract:        ${SUBSCRIPTION_CONTRACT_ID}"
+echo "    Subscriber:      ${DEMO_SUBSCRIBER}"
+echo "    Subscription ID: ${SUBSCRIPTION_ID}"
 echo
 echo "Expected: the subscription is revoked and the contract emits a"
 echo "          cancellation event. No further charges will be accepted."
@@ -44,7 +50,7 @@ stellar contract invoke \
   -- \
   cancel \
   --subscriber "${DEMO_SUBSCRIBER}" \
-  --plan_id "${DEMO_PLAN_ID}"
+  --subscription_id "${SUBSCRIPTION_ID}"
 
 echo
 echo "==> Subscription cancelled."
@@ -64,8 +70,7 @@ CHARGE_OUTPUT="$(
     -- \
     charge \
     --merchant "${DEMO_MERCHANT}" \
-    --subscriber "${DEMO_SUBSCRIBER}" \
-    --plan_id "${DEMO_PLAN_ID}" 2>&1
+    --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"
 CHARGE_STATUS=$?
 set -e

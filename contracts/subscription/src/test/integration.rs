@@ -540,10 +540,10 @@ fn full_three_contract_lifecycle_test() {
         [Cancelled {
             subscription_id: sub_id,
             subscriber: s.subscriber.clone(),
+            merchant: s.merchant.clone(),
+            token: s.token.address.clone(),
             total_charged: 2 * AMOUNT,
             unused_cap: CAP - 2 * AMOUNT,
-            allowance_updated: true,
-            registry_updated: true,
         }
         .to_xdr(&s.env, &s.client.address)]
     );

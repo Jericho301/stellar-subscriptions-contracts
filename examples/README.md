@@ -61,6 +61,8 @@ call (for example, charging twice in the same interval).
 - These examples only exercise the public CLI surface; they do not modify the
   contracts. Contract changes must keep CAP, INTERVAL and REVOCATION guarantees
   intact and error codes are append-only (see `CONTRIBUTING.md`).
+- When reading subscription state, use `get_subscription_by_id`; the older
+  `get_subscription` method is deprecated.
 - If a script fails, check that you sourced the deploy environment and that the
   identities above exist and are funded on Testnet.
 ## Example contracts must compile on every PR

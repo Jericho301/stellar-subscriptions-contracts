@@ -98,7 +98,6 @@ impl Setup {
             &interval,
             &cap,
             &0,
-            &0,
         )
     }
 
@@ -111,7 +110,6 @@ impl Setup {
             &AMOUNT,
             &INTERVAL,
             &CAP,
-            &0,
             &0,
         )
     }

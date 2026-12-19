@@ -145,7 +145,7 @@ fn cancelling_removes_the_subscription_from_its_plan_index() {
 }
 
 #[test]
-fn plan_with_active_and_cancelled_subscriptions_returns_all_ids() {
+fn plan_with_active_and_cancelled_subscriptions_returns_only_active_ids() {
     let (s, plans) = with_plans();
     let plan = create_plan(&s, &plans);
 
@@ -155,16 +155,91 @@ fn plan_with_active_and_cancelled_subscriptions_returns_all_ids() {
     let c = subscribe_to(&s, plan);
     s.client.cancel(&s.subscriber, &c);
 
-    // All three are still in the plan index (the index is append-only;
-    // callers filter by status if they need only active ones).
-    assert_eq!(s.client.count_by_plan(&plan), 3);
+    // Cancelled subscriptions are removed from the plan index.
+    assert_eq!(s.client.count_by_plan(&plan), 2);
     let ids: std::vec::Vec<u64> = s
         .client
         .get_by_plan_page(&plan, &0, &10)
         .iter()
         .map(|sub| sub.id)
         .collect();
-    assert_eq!(ids, std::vec![a, b, c]);
+    assert_eq!(ids, std::vec![a, b]);
+}
+
+#[test]
+fn exhausting_a_plan_subscription_removes_it_from_the_plan_index() {
+    let (s, plans) = with_plans();
+    let plan = create_plan(&s, &plans);
+    let exhausted = subscribe_to(&s, plan);
+    let active = subscribe_to(&s, plan);
+    assert_eq!(s.client.count_by_plan(&plan), 2);
+
+    // Charge until the subscription is exhausted.
+    for _ in 0..CAP {
+        s.client.charge(&exhausted);
+    }
+
+    assert_eq!(s.client.count_by_plan(&plan), 1);
+    let listed: std::vec::Vec<u64> = s
+        .client
+        .get_by_plan(&plan)
+        .iter()
+        .map(|sub| sub.id)
+        .collect();
+    assert_eq!(listed, std::vec![active]);
+    let paged: std::vec::Vec<u64> = s
+        .client
+        .get_by_plan_page(&plan, &0, &10)
+        .iter()
+        .map(|sub| sub.id)
+        .collect();
+    assert_eq!(paged, std::vec![active]);
+}
+
+#[test]
+fn merchant_end_removes_the_subscription_from_the_plan_index() {
+    let (s, plans) = with_plans();
+    let plan = create_plan(&s, &plans);
+    let ended = subscribe_to(&s, plan);
+    let active = subscribe_to(&s, plan);
+    assert_eq!(s.client.count_by_plan(&plan), 2);
+
+    s.client.merchant_end(&s.merchant, &ended);
+
+    assert_eq!(s.client.count_by_plan(&plan), 1);
+    let listed: std::vec::Vec<u64> = s
+        .client
+        .get_by_plan(&plan)
+        .iter()
+        .map(|sub| sub.id)
+        .collect();
+    assert_eq!(listed, std::vec![active]);
+    let paged: std::vec::Vec<u64> = s
+        .client
+        .get_by_plan_page(&plan, &0, &10)
+        .iter()
+        .map(|sub| sub.id)
+        .collect();
+    assert_eq!(paged, std::vec![active]);
+}
+
+#[test]
+fn paused_subscriptions_remain_listed_by_plan() {
+    let (s, plans) = with_plans();
+    let plan = create_plan(&s, &plans);
+    let paused = subscribe_to(&s, plan);
+    let active = subscribe_to(&s, plan);
+
+    s.client.pause(&s.subscriber, &paused);
+
+    assert_eq!(s.client.count_by_plan(&plan), 2);
+    let listed: std::vec::Vec<u64> = s
+        .client
+        .get_by_plan(&plan)
+        .iter()
+        .map(|sub| sub.id)
+        .collect();
+    assert_eq!(listed, std::vec![paused, active]);
 }
 
 #[test]

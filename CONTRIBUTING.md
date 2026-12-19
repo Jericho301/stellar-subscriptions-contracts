@@ -257,6 +257,8 @@ PROPTEST_CASES=500 cargo test -p subscription fuzz
   For documentation-only changes under that directory, a maintainer can
   apply the `skip-changelog` label to bypass the CI check.
 - CI must be green: tests, clippy, fmt and the wasm build.
+- CI includes a fast `cargo check --workspace --all-targets` job that runs on
+  pull requests and on `merge_group`, so merge queues are gated too.
 - Changes to `contracts/subscription` need a review that explicitly checks
   the checklist above.
 - Keep PRs focused on a single issue.
@@ -283,3 +285,18 @@ numeric values, so renumbering or reusing a value is a breaking change.
 `@stellar-sub/maintainers` and `@stellar-sub/security` for these files. CODEOWNERS
 only requests reviewers: to require two approvals, enable "Require review from
 Code Owners" and at least 2 required approvals in the branch protection rules.
+
+## Required CI checks (branch protection)
+
+Maintainers must mark the following CI jobs as **required** in the branch
+protection rules for `main` so that merges cannot break it:
+
+- `cargo check --workspace --all-targets` — the fast compile check that catches
+  broken builds before merge.
+- Tests (`cargo test --workspace`).
+- Clippy (`cargo clippy --all-targets -- -D warnings`).
+- Format (`cargo fmt --check`).
+- The wasm build.
+
+The workflow also runs on `merge_group`, so the same checks gate merge queue
+entries and a broken `main` cannot be produced by a queued merge.

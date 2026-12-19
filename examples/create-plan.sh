@@ -26,14 +26,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 # Plan parameters: 1 XLM per 720 ledgers, 12 XLM default cap.
+PLAN_NAME="demo-plan"
+PLAN_DESCRIPTION="Demo subscription plan"
 AMOUNT=10000000        # 1 XLM in stroops
 INTERVAL=720           # ledgers between charges
 CAP=120000000          # 12 XLM in stroops
 
-echo "Creating plan with the demo merchant identity '${MERCHANT_IDENTITY}'..."
-echo "  amount:   ${AMOUNT} stroops (1 XLM)"
-echo "  interval: ${INTERVAL} ledgers"
-echo "  cap:      ${CAP} stroops (12 XLM)"
+echo "Creating plan with the demo merchant identity '${DEMO_MERCHANT}'..."
+echo "  name:        ${PLAN_NAME}"
+echo "  description: ${PLAN_DESCRIPTION}"
+echo "  token:       ${DEMO_TOKEN}"
+echo "  amount:      ${AMOUNT} stroops (1 XLM)"
+echo "  interval:    ${INTERVAL} ledgers"
+echo "  cap:         ${CAP} stroops (12 XLM)"
 echo
 echo "Expected outcome: a new plan is stored on the plan contract and its id"
 echo "is printed below. Use that id with examples/subscribe.sh."
@@ -42,16 +47,19 @@ echo
 PLAN_ID="$(
   stellar contract invoke \
     --id "${PLAN_CONTRACT_ID}" \
-    --source "${MERCHANT_IDENTITY}" \
+    --source "${DEMO_MERCHANT}" \
     --network "${NETWORK}" \
     -- create_plan \
-    --merchant "${MERCHANT_ADDRESS}" \
-    --amount "${AMOUNT}" \
-    --interval "${INTERVAL}" \
-    --cap "${CAP}"
+    --merchant "${DEMO_MERCHANT}" \
+    --name "${PLAN_NAME}" \
+    --token "${DEMO_TOKEN}" \
+    --amount_per_period "${AMOUNT}" \
+    --interval_ledgers "${INTERVAL}" \
+    --default_cap "${CAP}" \
+    --description "${PLAN_DESCRIPTION}"
 )"
 
 echo "Plan created."
 echo "PLAN_ID=${PLAN_ID}"
 echo
-echo "Next: ./examples/subscribe.sh ${PLAN_ID}"
+echo "Next: PLAN_ID=${PLAN_ID} ./examples/subscribe.sh"

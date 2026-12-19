@@ -356,7 +356,7 @@ fn subscribe_simple_matches_subscribe_with_zero_trial() {
     assert_eq!(simple_sub.next_charge_ledger, full_sub.next_charge_ledger);
     assert_eq!(simple_sub.status, SubStatus::Active);
     assert_eq!(simple_sub.status, full_sub.status);
-    assert_eq!(simple_sub.amount, full_sub.amount);
+    assert_eq!(simple_sub.amount_per_period, full_sub.amount_per_period);
     assert_eq!(simple_sub.interval_ledgers, full_sub.interval_ledgers);
     assert_eq!(simple_sub.total_cap, full_sub.total_cap);
     assert_eq!(simple_sub.total_charged, full_sub.total_charged);

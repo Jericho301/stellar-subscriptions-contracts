@@ -1,0 +1,8 @@
+{
+  "name": "subscription-event-indexer-example",
+  "private": true,
+  "type": "module",
+  "description": "Example: rebuild subscription state from contract events",
+  "scripts": { "start": "node indexer.mjs" },
+  "dependencies": { "@stellar/stellar-sdk": "^13.0.0" }
+}

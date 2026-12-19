@@ -14,6 +14,7 @@ mod fuzz;
 mod hostile_token;
 mod integration;
 mod interval_limits;
+mod legacy_entry_decode;
 mod invariant_cap;
 mod invariant_interval;
 mod invariant_revocation;
