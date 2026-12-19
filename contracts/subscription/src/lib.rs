@@ -36,6 +36,11 @@ pub const MAX_BATCH: u32 = 20;
 /// call, so a large history cannot exceed the transaction budget.
 pub const MAX_LIST_SIZE: u32 = 200;
 
+/// Most open (non-final) subscriptions one subscriber may hold per token.
+/// `allowance::sync` reads every subscription of a subscriber, so past this
+/// size `subscribe` and `refresh_allowance` can no longer fit in a
+/// transaction.
+pub const MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN: u32 = 100;
 /// Most ids `due_for_merchant` returns from one call. Larger `limit` values
 /// are clamped to this.
 pub const MAX_PAGE_LIMIT: u32 = 50;
@@ -115,7 +120,8 @@ impl SubscriptionContract {
     ///
     /// Delegates to [`subscribe`](Self::subscribe) with `trial_ledgers = 0`,
     /// so the first charge is available immediately. Use this from scripts or
-    /// clients compiled against the pre-trial ABI.
+    /// clients compiled against the pre-trial ABI. Subject to the same
+    /// [`MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN`] cap as `subscribe`.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe_simple(
@@ -149,6 +155,10 @@ impl SubscriptionContract {
     /// amount and interval match exactly; 0 creates an ad-hoc subscription.
     /// The first charge is available immediately. Also approves this contract
     /// to spend the subscriber's outstanding cap in `token`.
+    ///
+    /// Fails with [`Error::TooManySubscriptions`] when the subscriber already
+    /// holds [`MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN`] open subscriptions in
+    /// `token`.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe(
@@ -181,6 +191,8 @@ impl SubscriptionContract {
     /// `expires_at`, `charge` fails with `SubscriptionExpired`.
     ///
     /// `expires_at` must be strictly in the future; 0 means no expiry.
+    /// Rejects `expires_at <= current ledger` with [`Error::InvalidExpiry`]
+    /// before consuming an id.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe_until(
@@ -250,10 +262,26 @@ impl SubscriptionContract {
             )?;
         }
 
+        // Cap the number of open subscriptions per subscriber and token
+        // before taking an id or writing anything, so a rejected subscribe
+        // leaves no state behind.
+        let ids = storage::read_index(env, &DataKey::BySubscriber(subscriber.clone()));
+        let mut open = 0u32;
+        for existing_id in ids.iter() {
+            let existing = storage::read_sub(env, existing_id)?;
+            if existing.token == token && !existing.status.is_final() {
+                open = open.saturating_add(1);
+                if open >= MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN {
+                    return Err(Error::TooManySubscriptions);
+                }
+            }
+        }
+
         let id = storage::take_next_id(env)?;
         let now = env.ledger().sequence();
         // A trial delays the first charge; without one, the first charge is
-        // available immediately.
+        // available immediately. On overflow the whole call rolls back, so
+        // the id taken above is not consumed and no index entry is left.
         let next_charge_ledger = now.checked_add(trial_ledgers).ok_or(Error::Overflow)?;
         let sub = Subscription {
             id,
@@ -512,6 +540,9 @@ impl SubscriptionContract {
 
         // Cancellation must succeed even if the token or the registry refuses
         // the follow-up; each outcome is reported in the event instead.
+        // `allowance::sync` reads every subscription of the subscriber, so it
+        // may not fit in a transaction at the open-subscription cap; the
+        // cancellation itself must still succeed.
         let allowance_updated = allowance::sync(&env, &sub.subscriber, &sub.token).is_ok();
         let registry_updated = Self::report(&env, &sub).is_ok();
 
@@ -798,6 +829,21 @@ impl SubscriptionContract {
     /// history cannot push a caller over the transaction budget.
     pub fn get_by_subscriber(env: Env, subscriber: Address) -> Result<Vec<Subscription>, Error> {
         Self::load_indexed(&env, &DataKey::BySubscriber(subscriber))
+    }
+
+    /// Number of open (non-final) subscriptions a subscriber holds in
+    /// `token`. O(n) in the subscriber's history.
+    pub fn count_open_by_token(env: Env, subscriber: Address, token: Address) -> u32 {
+        let ids = storage::read_index(&env, &DataKey::BySubscriber(subscriber));
+        let mut open = 0u32;
+        for id in ids.iter() {
+            if let Ok(sub) = storage::read_sub(&env, id) {
+                if sub.token == token && !sub.status.is_final() {
+                    open = open.saturating_add(1);
+                }
+            }
+        }
+        open
     }
 
     /// Every subscription payable to a merchant, oldest first.

@@ -176,6 +176,7 @@ error. Quick-reference table:
 | 29 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
 | 30 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
 | 31 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 32 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
 | 32 | `DuplicateSubscriptionId` | `batch_charge` received the same `subscription_id` more than once. |
 
 ---
