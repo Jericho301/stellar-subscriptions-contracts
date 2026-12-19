@@ -8,6 +8,7 @@
 mod allowance;
 mod errors;
 mod events;
+mod helpers;
 mod interfaces;
 mod storage;
 mod types;
