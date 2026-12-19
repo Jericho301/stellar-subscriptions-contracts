@@ -796,6 +796,32 @@ impl SubscriptionContract {
             .ok_or(Error::Overflow)
     }
 
+    /// Number of whole periods the subscription's cap still allows to be
+    /// charged. Returns 0 for final states (Cancelled, Exhausted, or
+    /// MerchantEnded).
+    pub fn charges_remaining(env: Env, subscription_id: u64) -> Result<i128, Error> {
+        let sub = storage::read_sub(&env, subscription_id)?;
+        if sub.status.is_final() {
+            return Ok(0);
+        }
+        let remaining_cap = sub
+            .total_cap
+            .checked_sub(sub.total_charged)
+            .ok_or(Error::Overflow)?;
+        Ok(remaining_cap / sub.amount_per_period)
+    }
+
+    /// Ledgers until the next charge may succeed. Returns 0 if a charge is
+    /// allowed right now, and 0 for final states.
+    pub fn next_charge_in(env: Env, subscription_id: u64) -> Result<u32, Error> {
+        let sub = storage::read_sub(&env, subscription_id)?;
+        if sub.status.is_final() {
+            return Ok(0);
+        }
+        let now = env.ledger().sequence();
+        Ok(sub.next_charge_ledger.saturating_sub(now))
+    }
+
     /// Token allowance status for a subscriber. Returns the outstanding cap
     /// (sum of remaining caps across non-final subscriptions) and the current
     /// allowance granted to this contract.
