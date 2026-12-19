@@ -20,6 +20,7 @@ enum Op {
         interval: u32,
         cap: i128,
         plan_id: u64,
+        trial_ledgers: u32,
         subscriber_idx: u8,
         merchant_idx: u8,
     },
@@ -34,14 +35,6 @@ enum Op {
         interval: u32,
         cap: i128,
         expiry: u32,
-        subscriber_idx: u8,
-        merchant_idx: u8,
-    },
-    SubscribeWithTrial {
-        amount: i128,
-        interval: u32,
-        cap: i128,
-        trial_ledgers: u32,
         subscriber_idx: u8,
         merchant_idx: u8,
     },
@@ -76,6 +69,7 @@ fuzz_target!(|ops: Vec<Op>| {
                 interval,
                 cap,
                 plan_id,
+                trial_ledgers,
                 subscriber_idx,
                 merchant_idx,
             } => {
@@ -90,6 +84,7 @@ fuzz_target!(|ops: Vec<Op>| {
                     &interval,
                     &cap,
                     &plan_id,
+                    &trial_ledgers,
                 ) {
                     subscriptions.push((subscription_id, subscriber_idx));
                 }
@@ -160,30 +155,6 @@ fuzz_target!(|ops: Vec<Op>| {
                     &interval,
                     &cap,
                     &expiry,
-                ) {
-                    subscriptions.push((subscription_id, subscriber_idx));
-                }
-                assert_caps_unchanged(&client, &subscriptions, None, &prior_caps);
-            }
-            Op::SubscribeWithTrial {
-                amount,
-                interval,
-                cap,
-                trial_ledgers,
-                subscriber_idx,
-                merchant_idx,
-            } => {
-                let subscriber_idx = subscriber_idx as usize % PARTY_COUNT;
-                let merchant_idx = merchant_idx as usize % PARTY_COUNT;
-                let prior_caps = snapshot_caps(&client, &subscriptions);
-                if let Ok(Ok(subscription_id)) = client.try_subscribe_with_trial(
-                    &subscribers[subscriber_idx],
-                    &merchants[merchant_idx],
-                    &token,
-                    &amount,
-                    &interval,
-                    &cap,
-                    &trial_ledgers,
                 ) {
                     subscriptions.push((subscription_id, subscriber_idx));
                 }
