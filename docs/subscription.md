@@ -57,6 +57,8 @@ are never renumbered.
 | `resume(subscriber, subscription_id)` | **subscriber** | |
 | `merchant_end(merchant, subscription_id)` | **merchant** | Final. Mirrors `cancel`, initiated by the merchant. |
 | `refresh_allowance(subscriber, token) -> i128` | **subscriber** | Re-approves the outstanding cap with a fresh expiry. |
+| `charges_remaining(subscription_id) -> i128`, `next_charge_in(subscription_id) -> u32` | none | Views. Whole periods the cap still allows, and ledgers until a charge may succeed (0 if due now). Both return 0 for final subscriptions (Cancelled, Exhausted, MerchantEnded). |
+| `get_allowance_status(subscriber, token) -> (i128, i128)` | none | View: `(outstanding_cap, current_allowance)`. The allowance expiry is not readable through the token interface. |
 | `get_subscription`, `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
 | `get_subscription`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry` | none | Views. |
 | `due_for_merchant(merchant, start, limit) -> (Vec<u64>, Option<u32>)` | none | View. Ids of the merchant's subscriptions that `is_chargeable` reports due, scanning at most `MAX_SCAN` index entries per call; resume from the returned position until it is `None`. `limit` is clamped to `MAX_PAGE_LIMIT`. |

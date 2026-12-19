@@ -18,6 +18,7 @@ mod integration;
 mod interval_limits;
 mod legacy_entry_decode;
 mod invariant_cap;
+mod lower_cap;
 mod invariant_interval;
 mod invariant_revocation;
 mod merchant_end_registry;

@@ -16,7 +16,7 @@ mod types;
 pub use errors::Error;
 pub use types::{ChargeStatus, SubStatus, Subscription, SubscriptionSummary};
 
-use events::{Cancelled, Charged, MerchantEnded, Paused, PlanAssociated, Resumed, Subscribed};
+use events::{Cancelled, CapLowered, Charged, MerchantEnded, Paused, PlanAssociated, Resumed, Subscribed};
 use interfaces::{PlanClient, RegistryClient};
 use soroban_sdk::{contract, contractimpl, token::TokenClient, Address, Env, Vec};
 use storage::DataKey;
@@ -644,6 +644,45 @@ impl SubscriptionContract {
         Ok(())
     }
 
+    /// Subscriber lowers a subscription's total cap. Only decreases are
+    /// allowed (`CapNotLowered` otherwise) and never below `total_charged`
+    /// (`InvalidCap`). Fails on a final subscription. Re-syncs the token
+    /// allowance to the new outstanding cap and reports to the registry.
+    pub fn lower_cap(
+        env: Env,
+        subscriber: Address,
+        subscription_id: u64,
+        new_cap: i128,
+    ) -> Result<(), Error> {
+        let mut sub = Self::load_for_subscriber(&env, &subscriber, subscription_id)?;
+        match sub.status {
+            SubStatus::Active | SubStatus::Paused => {}
+            SubStatus::Cancelled => return Err(Error::SubscriptionCancelled),
+            SubStatus::Exhausted => return Err(Error::SubscriptionExhausted),
+            SubStatus::MerchantEnded => return Err(Error::SubscriptionMerchantEnded),
+        }
+        if new_cap < sub.total_charged {
+            return Err(Error::InvalidCap);
+        }
+        if new_cap >= sub.total_cap {
+            return Err(Error::CapNotLowered);
+        }
+        let old_cap = sub.total_cap;
+        sub.total_cap = new_cap;
+        storage::write_sub(&env, &sub);
+        allowance::sync(&env, &subscriber, &sub.token)?;
+        Self::report(&env, &sub)?;
+        storage::bump_instance(&env);
+        CapLowered {
+            subscription_id,
+            subscriber,
+            old_cap,
+            new_cap,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     /// Subscriber retroactively links an ad-hoc subscription (`plan_id == 0`)
     /// to an existing plan, provided the plan's terms match the
     /// subscription exactly and the plan is still active.
@@ -834,6 +873,54 @@ impl SubscriptionContract {
         sub.total_cap
             .checked_sub(sub.total_charged)
             .ok_or(Error::Overflow)
+    }
+
+    /// Number of whole periods the subscription's cap still allows to be
+    /// charged. Returns 0 for final states (Cancelled, Exhausted, or
+    /// MerchantEnded).
+    pub fn charges_remaining(env: Env, subscription_id: u64) -> Result<i128, Error> {
+        let sub = storage::read_sub(&env, subscription_id)?;
+        if sub.status.is_final() {
+            return Ok(0);
+        }
+        let remaining_cap = sub
+            .total_cap
+            .checked_sub(sub.total_charged)
+            .ok_or(Error::Overflow)?;
+        Ok(remaining_cap / sub.amount_per_period)
+    }
+
+    /// Ledgers until the next charge may succeed. Returns 0 if a charge is
+    /// allowed right now, and 0 for final states.
+    pub fn next_charge_in(env: Env, subscription_id: u64) -> Result<u32, Error> {
+        let sub = storage::read_sub(&env, subscription_id)?;
+        if sub.status.is_final() {
+            return Ok(0);
+        }
+        let now = env.ledger().sequence();
+        Ok(sub.next_charge_ledger.saturating_sub(now))
+    }
+
+    /// Token allowance status for a subscriber. Returns the outstanding cap
+    /// (sum of remaining caps across non-final subscriptions) and the current
+    /// allowance granted to this contract.
+    ///
+    /// The allowance expiry cannot be read through the token interface;
+    /// track it through events or call `refresh_allowance` periodically.
+    pub fn get_allowance_status(
+        env: Env,
+        subscriber: Address,
+        token: Address,
+    ) -> Result<(i128, i128), Error> {
+        let outstanding = allowance::outstanding(&env, &subscriber, &token)?;
+        let spender = env.current_contract_address();
+        let current_allowance = match soroban_sdk::token::TokenClient::new(&env, &token)
+            .try_allowance(&subscriber, &spender)
+        {
+            Ok(Ok(amount)) => amount,
+            _ => 0,
+        };
+        Ok((outstanding, current_allowance))
     }
 
     /// Every subscription a subscriber has created, oldest first.

@@ -69,6 +69,8 @@ pub enum Error {
     SubscriptionExpired = 30,
     /// `expires_at` must be zero (no expiry) or in the future.
     InvalidExpiry = 31,
+    /// `lower_cap` was given a cap that is not strictly below the current one.
+    CapNotLowered = 32,
     /// The subscriber already has the maximum number of open subscriptions
     /// for this token.
     TooManySubscriptions = 32,

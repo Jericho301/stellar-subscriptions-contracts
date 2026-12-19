@@ -119,4 +119,29 @@ pub struct MerchantEnded {
     pub total_charged: i128,
 }
 
+/// A subscriber lowered a subscription's total cap.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CapLowered {
+    #[topic]
+    pub subscription_id: u64,
+    #[topic]
+    pub subscriber: Address,
+    pub old_cap: i128,
+    pub new_cap: i128,
+}
+
+/// A plan's description was set or updated.
+///
+/// Mirrors the plan contract's event so indexers can decode it from either
+/// contract. `description` is `None` when the description was cleared.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PlanDescriptionUpdated {
+    #[topic]
+    pub plan_id: u64,
+    #[topic]
+    pub merchant: Address,
+    pub description: Option<String>,
+}
 
