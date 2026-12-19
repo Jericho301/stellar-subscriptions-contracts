@@ -180,7 +180,7 @@ original admin. No code change is needed.
 See [CONTRIBUTING.md](CONTRIBUTING.md), in particular the section on adding
 features without weakening the invariants.
 
-## Handsoff notes
+## Handoff notes
 
 <!-- handsoff-issue-238 -->
 - #238: Test: initialize called twice on registry and plan contracts returns AlreadyInitialized

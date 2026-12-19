@@ -238,14 +238,14 @@ Returns `true` or `false`.
 ### Retrieve the full subscription record
 
 For more detail — including `next_charge_ledger`, `total_charged`, `status`,
-and `total_cap` — use `get_subscription`:
+and `total_cap` — use `get_subscription_by_id`:
 
 ```bash
 stellar contract invoke \
   --id $SUB_CONTRACT \
   --source merchant \
   -- \
-  get_subscription \
+  get_subscription_by_id \
   --subscription_id 42
 ```
 
@@ -355,7 +355,7 @@ stellar contract invoke \
 ```
 
 Returns a JSON array of subscription IDs, e.g. `[1, 2, 42, 73]`. Use
-`get_subscription` on each ID for full details (see §5).
+`get_subscription_by_id` on each ID for full details (see §5).
 
 ### Via the Registry
 
@@ -480,7 +480,7 @@ The returned record will show `"active": false`.
 ## 9. Restoring archived subscription data
 
 If a subscription's persistent entry has archived (the entry sat untouched
-past its TTL), reads such as `get_subscription` fail until the entry is
+past its TTL), reads such as `get_subscription_by_id` fail until the entry is
 restored. The contract has no restore function; restoration is done with the
 CLI, using the procedure in
 [`docs/ttl-and-archival.md`](ttl-and-archival.md#restoring-an-archived-entry).
@@ -496,7 +496,7 @@ version. After restoring, confirm the record is readable again:
 
 ```bash
 stellar contract invoke --id $SUBSCRIPTION_CONTRACT --source merchant \
-  -- get_subscription --subscription_id $SUB_ID
+  -- get_subscription_by_id --subscription_id $SUB_ID
 ```
 
 ---
@@ -523,9 +523,9 @@ Full error tables are in [docs/subscription.md](subscription.md) and
   window.
 
 **How to fix:** Call `is_chargeable` before `charge`. If it returns `false`,
-read `next_charge_ledger` from `get_subscription` and wait until the network
-reaches that ledger. At ~5 s per ledger on Testnet, you can estimate the
-wall-clock time remaining.
+read `next_charge_ledger` from `get_subscription_by_id` and wait until the
+network reaches that ledger. At ~5 s per ledger on Testnet, you can estimate
+the wall-clock time remaining.
 
 ---
 
@@ -539,7 +539,7 @@ balance you expect, or a previous billing run consumed the last period
 before the cap.
 
 **How to fix:** Check `remaining_cap` (= `total_cap - total_charged`) via
-`get_subscription`. If it is less than `amount_per_period`, the subscription
+`get_subscription_by_id`. If it is less than `amount_per_period`, the subscription
 is at capacity. `is_chargeable` will also return `false` in this state.
 The subscription stays `Active`; the subscriber can re-authorize a higher cap
 by creating a new subscription or (if a `refresh_allowance` flow is added)
@@ -570,7 +570,7 @@ Paused periods are never billed retroactively.
 
 **How to fix:** Wait for the subscriber to call `resume`. `is_chargeable`
 returns `false` while paused. You can monitor the `resumed` event or poll
-`get_subscription` to detect when the subscription returns to `Active`.
+`get_subscription_by_id` to detect when the subscription returns to `Active`.
 
 ---
 
@@ -597,8 +597,8 @@ recorded in the subscription.
 subscription ID.
 
 **How to fix:** Confirm `$(stellar keys address merchant)` matches the
-`merchant` field in `get_subscription`. Use `get_by_merchant` to retrieve only
-subscriptions that belong to your address.
+`merchant` field in `get_subscription_by_id`. Use `get_by_merchant` to retrieve
+only subscriptions that belong to your address.
 
 ---
 

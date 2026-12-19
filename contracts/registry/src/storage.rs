@@ -5,13 +5,10 @@ use crate::{
     types::{MerchantStats, RegistryStats, SubscriptionRecord, Writers},
 };
 
-use common::DAY_IN_LEDGERS;
-
-const INSTANCE_BUMP_AMOUNT: u32 = 7 * DAY_IN_LEDGERS;
-const INSTANCE_LIFETIME_THRESHOLD: u32 = INSTANCE_BUMP_AMOUNT - DAY_IN_LEDGERS;
-
-const PERSISTENT_BUMP_AMOUNT: u32 = 30 * DAY_IN_LEDGERS;
-const PERSISTENT_LIFETIME_THRESHOLD: u32 = PERSISTENT_BUMP_AMOUNT - DAY_IN_LEDGERS;
+use common::{
+    INSTANCE_BUMP_AMOUNT, INSTANCE_LIFETIME_THRESHOLD, PERSISTENT_BUMP_AMOUNT,
+    PERSISTENT_LIFETIME_THRESHOLD,
+};
 
 #[contracttype]
 #[derive(Clone)]
@@ -21,9 +18,9 @@ pub enum DataKey {
     /// Instance: contracts allowed to write.
     Writers,
     /// Persistent: aggregate counters. Kept out of instance storage so it
-    /// has its own TTL and is not tied to the instance's 7-day bump.
+    /// has its own TTL and is not tied to the instance's 30-day bump.
     /// Persistent: aggregate counters. Kept out of instance storage so they
-    /// are not archived together with the instance's 7-day TTL.
+    /// are not archived together with the instance's 30-day TTL.
     Stats,
     /// Persistent: one subscription's record.
     Record(u64),

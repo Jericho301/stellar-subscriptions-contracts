@@ -8,6 +8,7 @@
 mod allowance;
 mod errors;
 mod events;
+mod helpers;
 mod interfaces;
 mod storage;
 mod types;
@@ -22,11 +23,35 @@ use storage::DataKey;
 
 /// Most subscriptions one `batch_charge` call may charge, so a batch stays
 /// within the per-transaction write budget.
+///
+/// Instruction-cost margin: a full batch of `MAX_BATCH` charges with both the
+/// plan and registry contracts linked (the worst case, since every charge
+/// calls the registry and rewrites its status index) is measured by the
+/// `batch_charge` instruction-cost test in `test.rs`. That test asserts the
+/// measured instruction count stays under the Soroban per-transaction budget,
+/// so raising `MAX_BATCH` without re-measuring will fail it.
 pub const MAX_BATCH: u32 = 20;
 
 /// Most entries `get_by_subscriber` / `get_by_merchant` may return in one
 /// call, so a large history cannot exceed the transaction budget.
 pub const MAX_LIST_SIZE: u32 = 200;
+
+/// Most open (non-final) subscriptions one subscriber may hold per token.
+/// `allowance::sync` reads every subscription of a subscriber, so past this
+/// size `subscribe` and `refresh_allowance` can no longer fit in a
+/// transaction.
+pub const MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN: u32 = 100;
+/// Most ids `due_for_merchant` returns from one call. Larger `limit` values
+/// are clamped to this.
+pub const MAX_PAGE_LIMIT: u32 = 50;
+
+/// Most index entries one `due_for_merchant` call reads, whether or not they
+/// are due. Bounds the read cost of a call when few subscriptions are due.
+pub const MAX_SCAN: u32 = 200;
+/// Largest `limit` any paginated view accepts. A larger `limit` is rejected
+/// with `PageTooLarge` rather than clamped, so a caller never silently
+/// receives fewer entries than it asked for.
+pub const MAX_PAGE_SIZE: u32 = 200;
 
 #[contract]
 pub struct SubscriptionContract;
@@ -95,7 +120,8 @@ impl SubscriptionContract {
     ///
     /// Delegates to [`subscribe`](Self::subscribe) with `trial_ledgers = 0`,
     /// so the first charge is available immediately. Use this from scripts or
-    /// clients compiled against the pre-trial ABI.
+    /// clients compiled against the pre-trial ABI. Subject to the same
+    /// [`MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN`] cap as `subscribe`.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe_simple(
@@ -129,6 +155,10 @@ impl SubscriptionContract {
     /// amount and interval match exactly; 0 creates an ad-hoc subscription.
     /// The first charge is available immediately. Also approves this contract
     /// to spend the subscriber's outstanding cap in `token`.
+    ///
+    /// Fails with [`Error::TooManySubscriptions`] when the subscriber already
+    /// holds [`MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN`] open subscriptions in
+    /// `token`.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe(
@@ -161,6 +191,8 @@ impl SubscriptionContract {
     /// `expires_at`, `charge` fails with `SubscriptionExpired`.
     ///
     /// `expires_at` must be strictly in the future; 0 means no expiry.
+    /// Rejects `expires_at <= current ledger` with [`Error::InvalidExpiry`]
+    /// before consuming an id.
     #[allow(clippy::too_many_arguments)]
     #[must_use]
     pub fn subscribe_until(
@@ -230,10 +262,26 @@ impl SubscriptionContract {
             )?;
         }
 
+        // Cap the number of open subscriptions per subscriber and token
+        // before taking an id or writing anything, so a rejected subscribe
+        // leaves no state behind.
+        let ids = storage::read_index(env, &DataKey::BySubscriber(subscriber.clone()));
+        let mut open = 0u32;
+        for existing_id in ids.iter() {
+            let existing = storage::read_sub(env, existing_id)?;
+            if existing.token == token && !existing.status.is_final() {
+                open = open.saturating_add(1);
+                if open >= MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN {
+                    return Err(Error::TooManySubscriptions);
+                }
+            }
+        }
+
         let id = storage::take_next_id(env)?;
         let now = env.ledger().sequence();
         // A trial delays the first charge; without one, the first charge is
-        // available immediately.
+        // available immediately. On overflow the whole call rolls back, so
+        // the id taken above is not consumed and no index entry is left.
         let next_charge_ledger = now.checked_add(trial_ledgers).ok_or(Error::Overflow)?;
         let sub = Subscription {
             id,
@@ -373,6 +421,11 @@ impl SubscriptionContract {
         // its index archived out from under it.
         storage::touch_index(&env, &DataKey::BySubscriber(sub.subscriber.clone()));
         storage::touch_index(&env, &DataKey::ByMerchant(sub.merchant.clone()));
+        // Drop the id from the plan index once the subscription is final, so
+        // the plan views only list Active and Paused subscriptions.
+        if sub.status == SubStatus::Exhausted {
+            Self::remove_from_plan_index(&env, &sub);
+        }
 
         // Every check has passed. If the token refuses the transfer, the
         // error return rolls back the write above, so a failed pull never
@@ -411,15 +464,17 @@ impl SubscriptionContract {
     /// the error is returned immediately and the entire transaction is rolled
     /// back — no subscription is charged and no funds move.
     ///
-    /// A repeated id demonstrates this clearly: the first occurrence charges
-    /// and advances `next_charge_ledger`; the second then fails with
-    /// [`Error::IntervalNotElapsed`], rolling back both. At most [`MAX_BATCH`]
-    /// ids are accepted; passing more returns [`Error::BatchTooLarge`] before
-    /// any charge is attempted. Exactly [`MAX_BATCH`] ids is valid.
+    /// A repeated id is rejected up front with
+    /// [`Error::DuplicateSubscriptionId`], before any charge is attempted, so
+    /// a malformed batch never fails partway through with
+    /// [`Error::IntervalNotElapsed`]. At most [`MAX_BATCH`] ids are accepted;
+    /// passing more returns [`Error::BatchTooLarge`] before any charge is
+    /// attempted. Exactly [`MAX_BATCH`] ids is valid.
     pub fn batch_charge(env: Env, merchant: Address, ids: Vec<u64>) -> Result<(), Error> {
         if ids.len() > MAX_BATCH {
             return Err(Error::BatchTooLarge);
         }
+        Self::reject_duplicate_ids(&ids)?;
         for id in ids.iter() {
             Self::charge(env.clone(), merchant.clone(), id)?;
         }
@@ -433,7 +488,9 @@ impl SubscriptionContract {
     /// failed charge records its error in the returned vector and does not
     /// roll back the others. The result vector is positionally aligned with
     /// `ids`. At most `MAX_BATCH` ids are accepted; a larger batch returns a
-    /// single `Err(BatchTooLarge)` and charges nothing.
+    /// single `Err(BatchTooLarge)` and charges nothing. A repeated id is
+    /// rejected up front the same way, with a single
+    /// `Err(DuplicateSubscriptionId)` and no charges.
     #[must_use]
     pub fn batch_charge_soft(
         env: Env,
@@ -443,6 +500,10 @@ impl SubscriptionContract {
         let mut results = Vec::new(&env);
         if ids.len() > MAX_BATCH {
             results.push_back(Err(Error::BatchTooLarge));
+            return results;
+        }
+        if Self::reject_duplicate_ids(&ids).is_err() {
+            results.push_back(Err(Error::DuplicateSubscriptionId));
             return results;
         }
         for id in ids.iter() {
@@ -475,12 +536,13 @@ impl SubscriptionContract {
         // return a cancelled subscription. Best-effort: the status write above
         // already enforces REVOCATION, so a stale index entry can never allow
         // a charge.
-        if sub.plan_id != 0 {
-            storage::remove_index_value(&env, &DataKey::ByPlan(sub.plan_id), sub.id);
-        }
+        Self::remove_from_plan_index(&env, &sub);
 
         // Cancellation must succeed even if the token or the registry refuses
         // the follow-up; each outcome is reported in the event instead.
+        // `allowance::sync` reads every subscription of the subscriber, so it
+        // may not fit in a transaction at the open-subscription cap; the
+        // cancellation itself must still succeed.
         let allowance_updated = allowance::sync(&env, &sub.subscriber, &sub.token).is_ok();
         let registry_updated = Self::report(&env, &sub).is_ok();
 
@@ -647,9 +709,23 @@ impl SubscriptionContract {
             sub.interval_ledgers,
         )?;
 
+        let first_association = sub.plan_id != plan_id;
         sub.plan_id = plan_id;
         storage::write_sub(&env, &sub);
         storage::push_index(&env, DataKey::ByPlan(plan_id), subscription_id);
+
+        // After all local state is written: bump the plan's subscriber count,
+        // matching `subscribe`. A failure rolls back the whole call.
+        if first_association {
+            let plan_contract =
+                storage::read_plan_contract(&env).ok_or(Error::PlanContractNotSet)?;
+            let incremented =
+                PlanClient::new(&env, &plan_contract).try_increment_subscriber_count(&plan_id);
+            if !matches!(incremented, Ok(Ok(()))) {
+                return Err(Error::PlanNotFound);
+            }
+        }
+
         storage::bump_instance(&env);
 
         PlanAssociated {
@@ -681,6 +757,9 @@ impl SubscriptionContract {
 
         sub.status = SubStatus::MerchantEnded;
         storage::write_sub(&env, &sub);
+        // Drop the id from the plan index so the plan views only list Active
+        // and Paused subscriptions.
+        Self::remove_from_plan_index(&env, &sub);
 
         // Ending must succeed even if the registry refuses the follow-up
         // update; that outcome is reporting-only and never blocks it.
@@ -853,6 +932,21 @@ impl SubscriptionContract {
         Self::load_indexed(&env, &DataKey::BySubscriber(subscriber))
     }
 
+    /// Number of open (non-final) subscriptions a subscriber holds in
+    /// `token`. O(n) in the subscriber's history.
+    pub fn count_open_by_token(env: Env, subscriber: Address, token: Address) -> u32 {
+        let ids = storage::read_index(&env, &DataKey::BySubscriber(subscriber));
+        let mut open = 0u32;
+        for id in ids.iter() {
+            if let Ok(sub) = storage::read_sub(&env, id) {
+                if sub.token == token && !sub.status.is_final() {
+                    open = open.saturating_add(1);
+                }
+            }
+        }
+        open
+    }
+
     /// Every subscription payable to a merchant, oldest first.
     ///
     /// Fails with `ListTooLarge` instead of loading more than
@@ -877,6 +971,43 @@ impl SubscriptionContract {
         storage::read_index(&env, &DataKey::ByMerchant(merchant)).len()
     }
 
+    /// Ids of the merchant's subscriptions that `is_chargeable` reports as due
+    /// now, read from the merchant's index starting at position `start`.
+    ///
+    /// Returns the due ids found and the position to resume from, or `None`
+    /// once the index is exhausted. One call reads at most `MAX_SCAN` index
+    /// entries, so it can return fewer than `limit` ids while more remain.
+    /// Keep calling with the returned position until it is `None`. The result
+    /// is a snapshot, so a `charge` on a returned id can still fail. `limit` is
+    /// clamped to between 1 and `MAX_PAGE_LIMIT`.
+    pub fn due_for_merchant(
+        env: Env,
+        merchant: Address,
+        start: u32,
+        limit: u32,
+    ) -> (Vec<u64>, Option<u32>) {
+        let ids = storage::read_index(&env, &DataKey::ByMerchant(merchant));
+        let limit = limit.clamp(1, MAX_PAGE_LIMIT);
+        let mut due = Vec::new(&env);
+        let mut position = start;
+        let mut scanned: u32 = 0;
+        while position < ids.len() && scanned < MAX_SCAN && due.len() < limit {
+            if let Some(id) = ids.get(position) {
+                if Self::is_chargeable(env.clone(), id).unwrap_or(false) {
+                    due.push_back(id);
+                }
+            }
+            position += 1;
+            scanned += 1;
+        }
+        let next = if position < ids.len() {
+            Some(position)
+        } else {
+            None
+        };
+        (due, next)
+    }
+
     /// Lightweight analytics view of a subscription: its status and running
     /// totals, without the cost of returning the full `Subscription`.
     pub fn get_subscription_summary(
@@ -894,7 +1025,8 @@ impl SubscriptionContract {
 
     /// Page of a subscriber's subscriptions, oldest first.
     ///
-    /// A `limit` of 0 returns an empty vector.
+    /// A `limit` of 0 returns an empty vector. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_subscriber_page(
         env: Env,
         subscriber: Address,
@@ -906,7 +1038,8 @@ impl SubscriptionContract {
 
     /// Page of a merchant's subscriptions, oldest first.
     ///
-    /// A `limit` of 0 returns an empty vector.
+    /// A `limit` of 0 returns an empty vector. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_merchant_page(
         env: Env,
         merchant: Address,
@@ -916,8 +1049,10 @@ impl SubscriptionContract {
         Self::load_indexed_page(&env, &DataKey::ByMerchant(merchant), offset, limit)
     }
 
-    /// Every subscription created against a plan, oldest first. Ad-hoc
-    /// subscriptions (`plan_id` 0) are never indexed, so 0 returns empty.
+    /// Every non-final subscription created against a plan, oldest first.
+    /// Ad-hoc subscriptions (`plan_id` 0) are never indexed, so 0 returns
+    /// empty. Cancelled, Exhausted and MerchantEnded subscriptions are
+    /// removed from the plan index and are not listed.
     pub fn get_by_plan(env: Env, plan_id: u64) -> Result<Vec<Subscription>, Error> {
         if plan_id == 0 {
             return Ok(Vec::new(&env));
@@ -925,21 +1060,25 @@ impl SubscriptionContract {
         Self::load_indexed(&env, &DataKey::ByPlan(plan_id))
     }
 
-    /// One page of a plan's subscriptions, oldest first. `start` is the
-    /// number of entries to skip; `limit` caps the page size.
+    /// One page of a plan's non-final subscriptions, oldest first. `offset`
+    /// is the number of entries to skip; `limit` caps the page size. A
+    /// `limit` of 0 returns an empty vector; a `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     pub fn get_by_plan_page(
         env: Env,
         plan_id: u64,
-        start: u32,
+        offset: u32,
         limit: u32,
     ) -> Result<Vec<Subscription>, Error> {
         if plan_id == 0 {
             return Ok(Vec::new(&env));
         }
-        Self::load_indexed_page(&env, &DataKey::ByPlan(plan_id), start, limit)
+        Self::load_indexed_page(&env, &DataKey::ByPlan(plan_id), offset, limit)
     }
 
-    /// Number of subscriptions created against a plan. 0 for ad-hoc.
+    /// Number of non-final subscriptions created against a plan. 0 for
+    /// ad-hoc. Cancelled, Exhausted and MerchantEnded subscriptions are not
+    /// counted.
     pub fn count_by_plan(env: Env, plan_id: u64) -> Result<u32, Error> {
         if plan_id == 0 {
             return Ok(0);
@@ -948,6 +1087,22 @@ impl SubscriptionContract {
     }
 
     // ---- internal helpers ----
+
+    /// Reject a batch that names the same subscription id more than once.
+    /// Checked before any charge so a malformed batch fails with a clear
+    /// error instead of partway through with `IntervalNotElapsed`.
+    fn reject_duplicate_ids(ids: &Vec<u64>) -> Result<(), Error> {
+        let len = ids.len();
+        for i in 0..len {
+            let id = ids.get_unchecked(i);
+            for j in (i + 1)..len {
+                if ids.get_unchecked(j) == id {
+                    return Err(Error::DuplicateSubscriptionId);
+                }
+            }
+        }
+        Ok(())
+    }
 
     fn require_admin(env: &Env, admin: &Address) -> Result<(), Error> {
         let stored = storage::read_admin(env)?;
@@ -1030,22 +1185,35 @@ impl SubscriptionContract {
         Ok(out)
     }
 
+    /// Drop `sub.id` from its plan index, if it has one. Best-effort: the
+    /// status write already enforces REVOCATION, so a stale index entry can
+    /// never allow a charge.
+    fn remove_from_plan_index(env: &Env, sub: &Subscription) {
+        if sub.plan_id != 0 {
+            storage::remove_index_value(env, &DataKey::ByPlan(sub.plan_id), sub.id);
+        }
+    }
+
     /// Paginated variant of `load_indexed`. A `limit` of 0 returns an empty
-    /// vector, consistently across every paginated view.
+    /// vector, consistently across every paginated view. A `limit` above
+    /// [`MAX_PAGE_SIZE`] fails with `PageTooLarge`.
     fn load_indexed_page(
         env: &Env,
         key: &DataKey,
-        start: u32,
+        offset: u32,
         limit: u32,
     ) -> Result<Vec<Subscription>, Error> {
+        if limit > MAX_PAGE_SIZE {
+            return Err(Error::PageTooLarge);
+        }
         let mut out = Vec::new(env);
         let ids = storage::read_index(env, key);
         let len = ids.len();
-        if start >= len || limit == 0 {
+        if offset >= len || limit == 0 {
             return Ok(out);
         }
-        let end = start.saturating_add(limit).min(len);
-        for i in start..end {
+        let end = offset.saturating_add(limit).min(len);
+        for i in offset..end {
             out.push_back(storage::read_sub(env, ids.get_unchecked(i))?);
         }
         Ok(out)

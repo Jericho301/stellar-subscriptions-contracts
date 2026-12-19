@@ -75,7 +75,6 @@ fn expired_is_reported_once_expires_at_passes() {
         &AMOUNT,
         &INTERVAL,
         &(10 * AMOUNT),
-        &0,
         &expires_at,
     );
     s.advance(INTERVAL + 1);

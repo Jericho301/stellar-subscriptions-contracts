@@ -4,7 +4,7 @@
 //! Each event's first topic is its snake_case name (`subscribed`, `charged`,
 //! ...), followed by the subscription id and the party that acted.
 
-use soroban_sdk::{contractevent, Address, String};
+use soroban_sdk::{contractevent, Address};
 
 /// A subscriber granted a new authorization.
 #[contractevent]
@@ -144,3 +144,4 @@ pub struct PlanDescriptionUpdated {
     pub merchant: Address,
     pub description: Option<String>,
 }
+

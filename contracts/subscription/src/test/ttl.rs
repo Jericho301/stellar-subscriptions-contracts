@@ -4,9 +4,12 @@
 //! tests check that reading a record extends it, so an active subscription
 //! cannot be archived by accident.
 
+extern crate std;
+
 use super::setup::Setup;
 use crate::storage::DataKey;
 use common::DAY_IN_LEDGERS as DAY;
+use soroban_sdk::testutils::Ttl as _;
 
 /// The persistent TTL of a subscription record, read from the contract.
 fn sub_ttl(s: &Setup, id: u64) -> u32 {
@@ -63,7 +66,8 @@ fn refresh_allowance_extends_each_subscription_persistent_ttl() {
     s.advance(2 * DAY);
     let before: std::vec::Vec<u32> = ids.iter().map(|&id| sub_ttl(&s, id)).collect();
 
-    s.client.refresh_allowance(&ids);
+    s.client
+        .refresh_allowance(&s.subscriber, &s.token.address, &ids);
 
     for (i, &id) in ids.iter().enumerate() {
         let after = sub_ttl(&s, id);

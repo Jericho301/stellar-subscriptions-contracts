@@ -71,22 +71,34 @@ fn a_batch_over_the_limit_is_refused() {
 }
 
 #[test]
-fn duplicate_id_fails_on_second_occurrence_and_rolls_back() {
-    // If the same id appears twice in a batch the first charge succeeds
-    // internally, advances next_charge_ledger, and then the second attempt
-    // hits IntervalNotElapsed. Because batch_charge is all-or-nothing the
-    // entire call is rolled back: the subscription is unchanged and the
-    // merchant receives nothing.
+fn duplicate_id_is_rejected_up_front() {
+    // A repeated id is a malformed batch and is rejected before any charge is
+    // attempted, with a dedicated error rather than IntervalNotElapsed.
     let s = Setup::new();
     let id = s.subscribe();
 
     expect_err(
         s.client
             .try_batch_charge(&s.merchant, &Vec::from_array(&s.env, [id, id])),
-        Error::IntervalNotElapsed,
+        Error::DuplicateSubscriptionId,
     );
 
-    // Rolled back: no charge was recorded and no funds moved.
+    // Nothing was charged and no funds moved.
+    assert_eq!(s.sub(id).total_charged, 0);
+    assert_eq!(s.balance(&s.merchant), 0);
+}
+
+#[test]
+fn duplicate_id_in_soft_batch_is_rejected_up_front() {
+    let s = Setup::new();
+    let id = s.subscribe();
+
+    expect_err(
+        s.client
+            .try_batch_charge_soft(&s.merchant, &Vec::from_array(&s.env, [id, id])),
+        Error::DuplicateSubscriptionId,
+    );
+
     assert_eq!(s.sub(id).total_charged, 0);
     assert_eq!(s.balance(&s.merchant), 0);
 }
@@ -207,4 +219,44 @@ fn a_soft_batch_over_the_limit_is_refused() {
         Error::BatchTooLarge,
     );
     assert_eq!(s.sub(id).total_charged, 0);
+}
+
+#[test]
+fn subscriber_count_tracks_active_subscribers_after_cancel() {
+    // subscriber_count is the number of currently active subscriptions.
+    let s = Setup::new();
+    let a = s.subscribe();
+    let _b = s.subscribe();
+    assert_eq!(s.client.subscriber_count(&s.merchant), 2);
+
+    s.client.cancel(&a);
+    assert_eq!(s.client.subscriber_count(&s.merchant), 1);
+}
+
+#[test]
+fn subscriber_count_tracks_active_subscribers_after_exhaustion() {
+    let s = Setup::new();
+    let a = s.subscribe();
+    let _b = s.subscribe();
+    assert_eq!(s.client.subscriber_count(&s.merchant), 2);
+
+    // Exhaust `a` by charging it until its remaining charges run out.
+    let mut remaining = s.sub(a).remaining_charges;
+    while remaining > 0 {
+        s.client.charge(&s.merchant, &a);
+        remaining -= 1;
+    }
+
+    assert_eq!(s.client.subscriber_count(&s.merchant), 1);
+}
+
+#[test]
+fn subscriber_count_tracks_active_subscribers_after_merchant_end() {
+    let s = Setup::new();
+    let _a = s.subscribe();
+    let _b = s.subscribe();
+    assert_eq!(s.client.subscriber_count(&s.merchant), 2);
+
+    s.client.merchant_end(&s.merchant);
+    assert_eq!(s.client.subscriber_count(&s.merchant), 0);
 }

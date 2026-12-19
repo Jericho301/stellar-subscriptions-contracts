@@ -11,10 +11,11 @@
 #   ./examples/charge.sh
 #
 # Usage:
-#   ./examples/pause.sh
+#   SUBSCRIPTION_ID=<id> ./examples/pause.sh
 #
 # Environment (see examples/env.sh):
 #   SUBSCRIPTION_CONTRACT_ID  - deployed subscription contract id
+#   SUBSCRIPTION_ID           - subscription id to pause (required)
 #   DEMO_SUBSCRIBER           - demo subscriber identity (Stellar secret key)
 #   DEMO_MERCHANT             - demo merchant identity (Stellar secret key)
 #   NETWORK                   - testnet | futurenet | local (default: testnet)
@@ -27,16 +28,24 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 : "${SUBSCRIPTION_CONTRACT_ID:?SUBSCRIPTION_CONTRACT_ID must be set (see examples/env.sh)}"
+: "${SUBSCRIPTION_ID:?SUBSCRIPTION_ID must be set (see examples/env.sh)}"
 : "${DEMO_SUBSCRIBER:?DEMO_SUBSCRIBER must be set (see examples/env.sh)}"
 : "${DEMO_MERCHANT:?DEMO_MERCHANT must be set (see examples/env.sh)}"
+
+if [[ -z "${SUBSCRIPTION_ID:-}" ]]; then
+  echo "ERROR: SUBSCRIPTION_ID must be set." >&2
+  echo "Usage: SUBSCRIPTION_ID=<id> ./examples/pause.sh" >&2
+  exit 1
+fi
 
 NETWORK="${NETWORK:-testnet}"
 SOURCE_ACCOUNT="${SOURCE_ACCOUNT:-${DEMO_SUBSCRIBER}}"
 
 echo "==> Pausing subscription"
-echo "    Contract:   ${SUBSCRIPTION_CONTRACT_ID}"
-echo "    Subscriber: ${DEMO_SUBSCRIBER}"
-echo "    Network:    ${NETWORK}"
+echo "    Contract:       ${SUBSCRIPTION_CONTRACT_ID}"
+echo "    Subscription:   ${SUBSCRIPTION_ID}"
+echo "    Subscriber:     ${DEMO_SUBSCRIBER}"
+echo "    Network:        ${NETWORK}"
 echo
 echo "Expected outcome:"
 echo "  - The subscription is marked paused by the subscriber."
@@ -51,7 +60,9 @@ stellar contract invoke \
   --network "${NETWORK}" \
   -- \
   pause \
+  --subscription_id "${SUBSCRIPTION_ID}" \
   --subscriber "${DEMO_SUBSCRIBER}"
+  --subscription_id "${SUBSCRIPTION_ID}"
 
 echo
 echo "==> Subscription paused."
@@ -67,12 +78,14 @@ set +e
 CHARGE_OUTPUT="$(
   stellar contract invoke \
     --id "${SUBSCRIPTION_CONTRACT_ID}" \
-    --source "${SOURCE_ACCOUNT}" \
+    --source "${DEMO_MERCHANT}" \
     --network "${NETWORK}" \
     -- \
     charge \
+    --subscription_id "${SUBSCRIPTION_ID}" \
+    --merchant "${DEMO_MERCHANT}" 2>&1
     --merchant "${DEMO_MERCHANT}" \
-    --subscriber "${DEMO_SUBSCRIBER}" 2>&1
+    --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"
 CHARGE_STATUS=$?
 set -e

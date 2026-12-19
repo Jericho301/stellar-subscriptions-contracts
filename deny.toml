@@ -11,7 +11,16 @@ all-features = true
 unmaintained = "workspace"
 yanked = "deny"
 # Add reviewed exceptions here, each with a reason. See docs/advisories.md.
-ignore = []
+ignore = [
+  # RUSTSEC-2026-0387: crypto-bigint. The vulnerable version is pinned
+  # transitively by soroban-sdk, so it cannot be updated independently.
+  # Reviewed and accepted; revisit when soroban-sdk bumps its dependency.
+  "RUSTSEC-2026-0387",
+  # RUSTSEC-2026-0620: curve25519-dalek. The vulnerable version is pinned
+  # transitively by soroban-sdk, so it cannot be updated independently.
+  # Reviewed and accepted; revisit when soroban-sdk bumps its dependency.
+  "RUSTSEC-2026-0620",
+]
 
 [licenses]
 # Permissive licences found across the Soroban SDK tree. A new licence fails

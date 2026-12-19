@@ -393,7 +393,7 @@ fn subscriber_can_cancel_a_merchant_ended_subscription_and_clean_up_the_allowanc
     assert_eq!(s.allowance(), CAP - AMOUNT);
 
     // The merchant ends the subscription.
-    s.client.end(&s.merchant, &id);
+    s.client.end_subscription(&s.merchant, &id);
     assert_eq!(s.sub(id).status, SubStatus::MerchantEnded);
 
     // The subscriber can still cancel it to trigger the allowance clean-up.
@@ -407,7 +407,11 @@ fn subscriber_can_cancel_a_merchant_ended_subscription_and_clean_up_the_allowanc
         s.env.events().all().filter_by_contract(&s.client.address),
         [crate::events::Cancelled {
             subscription_id: id,
+            subscriber: s.subscriber.clone(),
+            total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,
+            allowance_updated: true,
+            registry_updated: true,
         }
         .to_xdr(&s.env, &s.client.address)]
     );

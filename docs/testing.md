@@ -95,3 +95,28 @@ benchmarks use fresh fixtures and exclude setup from the timed operation.
 Record Criterion's time estimates alongside the commit, Rust version and
 hardware used for the run. These measurements describe native host latency.
 Soroban transaction CPU and memory limits require separate budget measurements.
+
+## Required CI checks
+
+`main` must always compile. The CI workflow runs a fast
+`cargo check --workspace --all-targets` job that covers every crate and every
+target (libs, binaries, tests, examples and benches) in the workspace, so a
+merge cannot leave `main` in a non-compiling state.
+
+That job is triggered on `pull_request` **and** on `merge_group`. The
+`merge_group` trigger is what protects `main`: when a pull request is queued
+for merging, GitHub builds the exact merge commit (the PR plus the current
+`main`) and runs the checks against it. If the combined result does not
+compile, the merge group fails and the PR is not merged, even if the PR's own
+branch was green against an older `main`.
+
+Maintainers should mark the following checks as **required** in branch
+protection for `main`:
+
+- the workspace-wide `cargo check --workspace --all-targets` job;
+- the workspace test job (`cargo test --workspace`);
+- any formatting and lint checks the workflow runs (e.g. `cargo fmt --check`,
+  `cargo clippy`).
+
+Required checks apply to the merge queue as well, so a PR that passes on its
+own branch but breaks `main` once merged is rejected before it lands.

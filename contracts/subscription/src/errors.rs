@@ -71,4 +71,11 @@ pub enum Error {
     InvalidExpiry = 31,
     /// `lower_cap` was given a cap that is not strictly below the current one.
     CapNotLowered = 32,
+    /// The subscriber already has the maximum number of open subscriptions
+    /// for this token.
+    TooManySubscriptions = 32,
+    /// A page `limit` exceeded `MAX_PAGE_SIZE`.
+    PageTooLarge = 32,
+    /// A batch contained the same subscription id more than once.
+    DuplicateSubscriptionId = 32,
 }

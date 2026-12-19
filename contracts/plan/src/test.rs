@@ -219,6 +219,8 @@ fn create_plan_accepts_a_name_of_exactly_the_maximum_length() {
 fn create_plan_stores_and_emits_a_description() {
     let s = Setup::new();
     let id = s.create_with_description(&s.merchant, "Pro", Some("All the pro features"));
+    // Capture events right after the call; later calls replace the event buffer.
+    let events = s.env.events().all().filter_by_contract(&s.client.address);
     assert_eq!(
         s.client.get_plan(&id).description,
         Some(s.name("All the pro features"))
@@ -235,7 +237,7 @@ fn create_plan_stores_and_emits_a_description() {
         description: Some(s.name("All the pro features")),
     };
     assert_eq!(
-        s.env.events().all().filter_by_contract(&s.client.address),
+        events,
         [expected.to_xdr(&s.env, &s.client.address)]
     );
 }
@@ -275,6 +277,7 @@ fn the_merchant_can_update_the_plan_description() {
     let id = s.create(&s.merchant, "Pro");
     s.client
         .set_plan_description(&s.merchant, &id, &Some(s.name("Now with more")));
+    let events = s.env.events().all().filter_by_contract(&s.client.address);
     assert_eq!(
         s.client.get_plan(&id).description,
         Some(s.name("Now with more"))
@@ -285,7 +288,7 @@ fn the_merchant_can_update_the_plan_description() {
         description: Some(s.name("Now with more")),
     };
     assert_eq!(
-        s.env.events().all().filter_by_contract(&s.client.address),
+        events,
         [expected.to_xdr(&s.env, &s.client.address)]
     );
 }
