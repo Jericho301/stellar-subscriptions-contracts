@@ -796,6 +796,28 @@ impl SubscriptionContract {
             .ok_or(Error::Overflow)
     }
 
+    /// Token allowance status for a subscriber. Returns the outstanding cap
+    /// (sum of remaining caps across non-final subscriptions) and the current
+    /// allowance granted to this contract.
+    ///
+    /// The allowance expiry cannot be read through the token interface;
+    /// track it through events or call `refresh_allowance` periodically.
+    pub fn get_allowance_status(
+        env: Env,
+        subscriber: Address,
+        token: Address,
+    ) -> Result<(i128, i128), Error> {
+        let outstanding = allowance::outstanding(&env, &subscriber, &token)?;
+        let spender = env.current_contract_address();
+        let current_allowance = match soroban_sdk::token::TokenClient::new(&env, &token)
+            .try_allowance(&subscriber, &spender)
+        {
+            Ok(Ok(amount)) => amount,
+            _ => 0,
+        };
+        Ok((outstanding, current_allowance))
+    }
+
     /// Every subscription a subscriber has created, oldest first.
     ///
     /// Fails with `ListTooLarge` instead of loading more than
