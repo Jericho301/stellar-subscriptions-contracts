@@ -30,12 +30,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=examples/env.sh
 source "${SCRIPT_DIR}/env.sh"
 
-echo "==> Charging subscription ${SUBSCRIPTION_ID} as merchant ${MERCHANT}"
+echo "==> Charging subscription ${SUBSCRIPTION_ID} as merchant ${DEMO_MERCHANT}"
 echo "    Expect: charge succeeds and moves ${PLAN_AMOUNT} from subscriber to merchant."
 
 stellar contract invoke \
   --id "${SUBSCRIPTION_CONTRACT_ID}" \
-  --source "${MERCHANT}" \
+  --source "${DEMO_MERCHANT}" \
   --network "${NETWORK}" \
   -- \
   charge \
@@ -51,7 +51,7 @@ set +e
 SECOND_CHARGE_OUTPUT="$(
   stellar contract invoke \
     --id "${SUBSCRIPTION_CONTRACT_ID}" \
-    --source "${MERCHANT}" \
+    --source "${DEMO_MERCHANT}" \
     --network "${NETWORK}" \
     -- \
     charge \

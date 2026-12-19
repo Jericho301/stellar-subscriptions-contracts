@@ -99,6 +99,10 @@ for changes to the subscription contract is high. Please read
 | Markdown links and spelling | `make lint-docs` |
 | Core CI checks | `make check` |
 
+WASM size budgets are tracked in `.github/wasm-size-budget.json`; see
+[`docs/wasm-size-budget.md`](docs/wasm-size-budget.md) for how to measure
+contract sizes and when to request a budget increase.
+
 Install Node.js with npm and run `pipx install codespell==2.4.1` before
 running `make lint-docs`. Add project vocabulary to
 `.github/docs-words.txt` one word per line.

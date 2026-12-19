@@ -30,6 +30,12 @@ AMOUNT=10000000        # 1 XLM in stroops
 INTERVAL=720           # ledgers between charges
 CAP=120000000          # 12 XLM in stroops
 
+MERCHANT_IDENTITY="${MERCHANT_IDENTITY:-${DEMO_MERCHANT:-}}"
+if [[ -z "${MERCHANT_IDENTITY}" ]]; then
+  echo "MERCHANT_IDENTITY (or DEMO_MERCHANT) must be set by examples/env.sh" >&2
+  exit 1
+fi
+
 echo "Creating plan with the demo merchant identity '${MERCHANT_IDENTITY}'..."
 echo "  amount:   ${AMOUNT} stroops (1 XLM)"
 echo "  interval: ${INTERVAL} ledgers"

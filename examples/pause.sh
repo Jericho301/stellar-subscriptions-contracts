@@ -27,6 +27,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 : "${SUBSCRIPTION_CONTRACT_ID:?SUBSCRIPTION_CONTRACT_ID must be set (see examples/env.sh)}"
+: "${SUBSCRIPTION_ID:?SUBSCRIPTION_ID must be set (see examples/env.sh)}"
 : "${DEMO_SUBSCRIBER:?DEMO_SUBSCRIBER must be set (see examples/env.sh)}"
 : "${DEMO_MERCHANT:?DEMO_MERCHANT must be set (see examples/env.sh)}"
 
@@ -34,9 +35,10 @@ NETWORK="${NETWORK:-testnet}"
 SOURCE_ACCOUNT="${SOURCE_ACCOUNT:-${DEMO_SUBSCRIBER}}"
 
 echo "==> Pausing subscription"
-echo "    Contract:   ${SUBSCRIPTION_CONTRACT_ID}"
-echo "    Subscriber: ${DEMO_SUBSCRIBER}"
-echo "    Network:    ${NETWORK}"
+echo "    Contract:       ${SUBSCRIPTION_CONTRACT_ID}"
+echo "    Subscription:   ${SUBSCRIPTION_ID}"
+echo "    Subscriber:     ${DEMO_SUBSCRIBER}"
+echo "    Network:        ${NETWORK}"
 echo
 echo "Expected outcome:"
 echo "  - The subscription is marked paused by the subscriber."
@@ -51,6 +53,7 @@ stellar contract invoke \
   --network "${NETWORK}" \
   -- \
   pause \
+  --subscription_id "${SUBSCRIPTION_ID}" \
   --subscriber "${DEMO_SUBSCRIBER}"
 
 echo
@@ -71,8 +74,8 @@ CHARGE_OUTPUT="$(
     --network "${NETWORK}" \
     -- \
     charge \
-    --merchant "${DEMO_MERCHANT}" \
-    --subscriber "${DEMO_SUBSCRIBER}" 2>&1
+    --subscription_id "${SUBSCRIPTION_ID}" \
+    --merchant "${DEMO_MERCHANT}" 2>&1
 )"
 CHARGE_STATUS=$?
 set -e
