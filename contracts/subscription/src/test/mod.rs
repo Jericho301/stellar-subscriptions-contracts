@@ -4,6 +4,7 @@ mod allowance;
 mod allowance_sync_many_subscriptions;
 mod associate_plan;
 mod auth;
+mod batch_allowance_rollback;
 mod batch_charge;
 mod charge;
 mod charge_status;
