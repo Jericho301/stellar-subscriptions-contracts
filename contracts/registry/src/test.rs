@@ -528,13 +528,13 @@ fn active_page_limit_boundaries() {
     let s = Setup::new();
     s.register(1);
     assert_eq!(ids(s.client.get_active_subscriptions_page(&0, &1)), [1]);
-    assert_eq!(ids(s.client.get_active_subscriptions_page(&0, &1000)), [1]);
+    assert_eq!(ids(s.client.get_active_subscriptions_page(&0, &crate::MAX_PAGE_SIZE)), [1]);
     expect_err(
         s.client.try_get_active_subscriptions_page(&0, &0),
         Error::PageSizeTooLarge,
     );
     expect_err(
-        s.client.try_get_active_subscriptions_page(&0, &1001),
+        s.client.try_get_active_subscriptions_page(&0, &(crate::MAX_PAGE_SIZE + 1)),
         Error::PageSizeTooLarge,
     );
 }
@@ -544,7 +544,7 @@ fn active_page_past_the_end_is_empty() {
     let s = Setup::new();
     s.register(1);
     assert!(ids(s.client.get_active_subscriptions_page(&5, &10)).is_empty());
-    assert!(ids(s.client.get_active_subscriptions_page(&u32::MAX, &1000)).is_empty());
+    assert!(ids(s.client.get_active_subscriptions_page(&u32::MAX, &crate::MAX_PAGE_SIZE)).is_empty());
 }
 
 #[test]
