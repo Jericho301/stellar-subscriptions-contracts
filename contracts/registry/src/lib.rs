@@ -31,8 +31,6 @@ pub use types::{
 
 use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
-use crate::events::{SubscriptionRegistered, SubscriptionUpdated};
-
 /// The registry contract's entry point.
 // `contract` generates an undocumentable registration shim from this struct.
 #[allow(missing_docs)]

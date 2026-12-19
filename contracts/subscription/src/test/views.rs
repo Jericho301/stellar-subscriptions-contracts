@@ -3,7 +3,7 @@
 use soroban_sdk::{testutils::Address as _, Address};
 
 use super::setup::{expect_err, Setup, AMOUNT, CAP, INTERVAL};
-use crate::{Error, SubStatus};
+use crate::{Error, SubStatus, MAX_PAGE_SIZE};
 
 #[test]
 fn get_registry_and_get_plan_contract_are_none_before_those_links_are_set() {
@@ -418,6 +418,71 @@ fn paginated_views_return_empty_for_zero_limit() {
 
     // The subscriptions are untouched by the zero-limit queries.
     assert_eq!(s.client.get_by_subscriber(&s.subscriber).len(), 2);
+    let _ = (a, b);
+}
+
+#[test]
+fn page_views_enforce_max_page_size() {
+    let s = Setup::new();
+    let other_merchant = Address::generate(&s.env);
+
+    let a = s.subscribe();
+    let b = s.client.subscribe(
+        &s.subscriber,
+        &other_merchant,
+        &s.token.address,
+        &AMOUNT,
+        &INTERVAL,
+        &CAP,
+        &0,
+        &0,
+    );
+
+    // limit == MAX_PAGE_SIZE succeeds for every page view.
+    assert_eq!(
+        s.client
+            .get_by_subscriber_page(&s.subscriber, &0, &MAX_PAGE_SIZE)
+            .len(),
+        2
+    );
+    assert_eq!(
+        s.client
+            .get_by_merchant_page(&s.merchant, &0, &MAX_PAGE_SIZE)
+            .len(),
+        1
+    );
+    assert_eq!(
+        s.client
+            .get_by_plan_page(&s.merchant, &0, &MAX_PAGE_SIZE)
+            .len(),
+        1
+    );
+
+    // limit == MAX_PAGE_SIZE + 1 is rejected.
+    expect_err(
+        s.client
+            .try_get_by_subscriber_page(&s.subscriber, &0, &(MAX_PAGE_SIZE + 1)),
+        Error::InvalidLimit,
+    );
+    expect_err(
+        s.client
+            .try_get_by_merchant_page(&s.merchant, &0, &(MAX_PAGE_SIZE + 1)),
+        Error::InvalidLimit,
+    );
+    expect_err(
+        s.client
+            .try_get_by_plan_page(&s.merchant, &0, &(MAX_PAGE_SIZE + 1)),
+        Error::InvalidLimit,
+    );
+
+    // limit == 0 returns an empty vector, never an error.
+    assert_eq!(
+        s.client.get_by_subscriber_page(&s.subscriber, &0, &0).len(),
+        0
+    );
+    assert_eq!(s.client.get_by_merchant_page(&s.merchant, &0, &0).len(), 0);
+    assert_eq!(s.client.get_by_plan_page(&s.merchant, &0, &0).len(), 0);
+
     let _ = (a, b);
 }
 

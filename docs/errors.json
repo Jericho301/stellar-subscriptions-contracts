@@ -28,6 +28,8 @@
   {"contract": "subscription", "code": 27, "name": "BatchTooLarge", "description": "A batch holds more ids than MAX_BATCH."},
   {"contract": "subscription", "code": 28, "name": "SubscriptionMerchantEnded", "description": "The merchant ended the subscription; it is final."},
   {"contract": "subscription", "code": 29, "name": "ListTooLarge", "description": "A list query would return more than MAX_LIST_SIZE entries."},
+  {"contract": "subscription", "code": 32, "name": "TooManySubscriptions", "description": "The subscriber already holds the maximum number of open subscriptions for this token."},
+  {"contract": "subscription", "code": 32, "name": "DuplicateSubscriptionId", "description": "A batch contains the same subscription id more than once."},
   {"contract": "plan", "code": 1, "name": "AlreadyInitialized", "description": "Contract was already initialized."},
   {"contract": "plan", "code": 2, "name": "NotInitialized", "description": "Contract has not been initialized."},
   {"contract": "plan", "code": 3, "name": "Unauthorized", "description": "Caller is not authorized for this action."},

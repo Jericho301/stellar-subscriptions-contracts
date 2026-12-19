@@ -2,7 +2,7 @@ name: Testnet keepalive
 
 # Persistent entries on testnet archive after ~30 days without interaction.
 # Run the live verification weekly (it exercises and bumps the contracts) and
-# open an issue if it fails.
+# report failures on a single tracked issue (auto-closed when a run passes).
 
 on:
   schedule:
@@ -13,14 +13,24 @@ permissions:
   contents: read
   issues: write
 
+env:
+  STELLAR_CLI_VERSION: "22.8.1"
+  KEEPALIVE_LABEL: "keepalive-failure"
+  KEEPALIVE_TITLE: "Testnet keepalive failed"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config libssl-dev
+
       - name: Install Stellar CLI
-        run: cargo install --locked stellar-cli
+        run: cargo install --locked stellar-cli --version "$STELLAR_CLI_VERSION"
 
       - name: Verify testnet deployment
         id: verify
@@ -28,12 +38,52 @@ jobs:
         env:
           NETWORK: testnet
 
-      - name: Open an issue on failure
+      - name: Report failure on tracked issue
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue create \
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          BODY="The weekly testnet keepalive failed. The deployment may have archived or changed. Run: $RUN_URL"
+
+          EXISTING=$(gh issue list \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Testnet keepalive failed ($(date -u +%Y-%m-%d))" \
-            --body "The weekly testnet keepalive failed. The deployment may have archived or changed. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            --state open \
+            --label "$KEEPALIVE_LABEL" \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body "Another keepalive run failed. Run: $RUN_URL"
+          else
+            gh issue create \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$KEEPALIVE_TITLE" \
+              --label "$KEEPALIVE_LABEL" \
+              --body "$BODY"
+          fi
+
+      - name: Close tracked issue on success
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+          OPEN_ISSUES=$(gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --label "$KEEPALIVE_LABEL" \
+            --limit 100 \
+            --json number \
+            --jq '.[].number')
+
+          for ISSUE in $OPEN_ISSUES; do
+            gh issue comment "$ISSUE" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body "Keepalive passed again. Closing. Run: $RUN_URL"
+            gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY"
+          done

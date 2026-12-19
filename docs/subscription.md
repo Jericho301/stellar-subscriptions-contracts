@@ -59,6 +59,8 @@ are never renumbered.
 | `refresh_allowance(subscriber, token) -> i128` | **subscriber** | Re-approves the outstanding cap with a fresh expiry. |
 | `get_subscription`, `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
 | `get_subscription`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry` | none | Views. |
+| `due_for_merchant(merchant, start, limit) -> (Vec<u64>, Option<u32>)` | none | View. Ids of the merchant's subscriptions that `is_chargeable` reports due, scanning at most `MAX_SCAN` index entries per call; resume from the returned position until it is `None`. `limit` is clamped to `MAX_PAGE_LIMIT`. |
+| `get_subscription_by_id`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. |
 
 ### `get_subscription_summary`
 
@@ -84,7 +86,8 @@ amounts, ledgers, plan id) the caller does not need.
 that party's index holds more than `MAX_LIST_SIZE` (200) subscriptions,
 instead of attempting to load and return an unbounded list. See
 `SECURITY.md` for the full resource-exhaustion discussion.
-| `get_subscription`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_by_plan`, `get_by_plan_page`, `count_by_plan`, `get_plan_contract`, `get_registry` | none | Views. |
+| `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_by_plan`, `get_by_plan_page`, `count_by_plan`, `get_plan_contract`, `get_registry` | none | Views. |
+| `get_subscription`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_by_plan`, `get_by_plan_page`, `count_by_plan`, `get_plan_contract`, `get_registry` | none | Views. `get_by_plan_page(plan_id, offset, limit)` is capped at `MAX_PAGE_SIZE`. |
 
 The admin **cannot** charge, cancel, pause or resume anything, and cannot
 change a link once set.
@@ -229,20 +232,22 @@ The plan is checked only at `subscribe`. Deactivating a plan afterwards has no
 effect on existing subscriptions — what the subscriber authorized governs.
 
 Subscriptions created from a plan are indexed under `DataKey::ByPlan(plan_id)`.
-**Cancelling a subscription removes its id from that index**, so
-`get_by_plan`, `get_by_plan_page` and `count_by_plan` list only non-cancelled
-plan subscriptions. Callers that need the full history (including cancelled
-subscriptions) should read the `cancelled` events or the registry instead.
-Every non-zero `plan_id` is also recorded in a `ByPlan(plan_id)` index at
-`subscribe`. That index is readable:
+The index lists **only non-final plan subscriptions** — those whose status is
+`Active` or `Paused`. When a subscription becomes final it is removed from the
+index: `cancel` removes it, and so do exhaustion in `charge` and
+`merchant_end`. Callers that need the full history (including cancelled,
+exhausted and merchant-ended subscriptions) should read the events or the
+registry instead.
 
-- `get_by_plan(plan_id)` returns every subscription for the plan;
-- `get_by_plan_page(plan_id, start, limit)` returns a page of them;
-- `count_by_plan(plan_id)` returns the number of subscriptions for the plan.
+The index is readable through:
+
+- `get_by_plan(plan_id)` returns every non-final subscription for the plan;
+- `get_by_plan_page(plan_id, offset, limit)` returns a page of them;
+- `count_by_plan(plan_id)` returns the number of non-final subscriptions for
+  the plan.
 
 Ad-hoc subscriptions (`plan_id = 0`) are **not** indexed and never appear in
-these views. The index is append-only: cancelled and exhausted subscriptions
-remain listed, so callers should check status if they only want live ones.
+these views.
 
 ## Registry
 
@@ -295,10 +300,14 @@ A rejected call emits nothing.
 | 24 | `AlreadyConfigured` | A link was already set, or a subscription already exists. |
 | 25 | `PlanContractNotSet` | Non-zero `plan_id` with no plan contract linked. |
 | 26 | `RegistryUpdateFailed` | |
-| 27 | `SubscriptionExpired` | `now > expires_at`. |
+| 27 | `BatchTooLarge` | A batch operation exceeded its maximum size. |
 | 28 | `SubscriptionMerchantEnded` | The merchant ended the subscription. |
+| 29 | `ListTooLarge` | A list view would return more than `MAX_LIST_SIZE` entries. |
+| 30 | `SubscriptionExpired` | `now > expires_at`. No state changed. |
+| 31 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
 | 27 | `SubscriptionExpired` | `now >= expires_at`. No state changed. |
 | 28 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
+| 29 | `PageSizeTooLarge` | `limit > MAX_PAGE_SIZE` in a page view. |
 
 Codes are append-only.
 
@@ -320,14 +329,21 @@ Codes are append-only.
 
 ## Pagination
 
-The paginated views (`get_by_subscriber_page`, `get_by_merchant_page`) take a
-`limit: u32`. A `limit` of `0` is valid and means "no entries": the view
-returns an empty vector rather than an error. This policy is applied
-consistently across every paginated view, so callers can always treat
-`limit = 0` as a cheap way to probe a view without fetching data. A non-zero
-`limit` returns at most that many entries, starting at `offset`.
+The paginated views (`get_by_subscriber_page`, `get_by_merchant_page`,
+`get_by_plan_page`) take an `offset: u32` and a `limit: u32`. A `limit` of `0`
+is valid and means "no entries": the view returns an empty vector rather than
+an error. This policy is applied consistently across every paginated view, so
+callers can always treat `limit = 0` as a cheap way to probe a view without
+fetching data. A non-zero `limit` returns at most that many entries, starting
+at `offset`.
+
+Every page view enforces `MAX_PAGE_SIZE` (100): a `limit` larger than
+`MAX_PAGE_SIZE` is rejected with `Error::PageSizeTooLarge` rather than being
+clamped, so a caller can never request more entries than a transaction can
+read.
 - `get_by_subscriber` / `get_by_merchant` / `get_by_plan` and the allowance
   recomputation iterate over every subscription that party or plan has ever
   had. Parties or plans with very large numbers of subscriptions should be
-  served by an off-chain indexer reading the events, or by
-  `get_by_plan_page`.
+  served by an off-chain indexer reading the events, or by the page views
+  (`get_by_subscriber_page`, `get_by_merchant_page`, `get_by_plan_page`),
+  which are bounded by `MAX_PAGE_SIZE`.

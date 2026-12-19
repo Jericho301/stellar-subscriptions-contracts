@@ -17,6 +17,7 @@ fn subscribe_rejects_an_interval_that_could_never_be_charged() {
             &u32::MAX,
             &CAP,
             &0,
+            &0,
         ),
         Error::InvalidInterval,
     );

@@ -22,9 +22,14 @@
 #   - A funded demo merchant and subscriber (see examples/README.md).
 #
 # Usage:
-#   ./examples/charge.sh
+#   SUBSCRIPTION_ID=<id> ./examples/charge.sh
 
 set -euo pipefail
+
+if [[ -z "${SUBSCRIPTION_ID:-}" ]]; then
+  echo "Usage: SUBSCRIPTION_ID=<id> ./examples/charge.sh" >&2
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=examples/env.sh
@@ -39,6 +44,7 @@ stellar contract invoke \
   --network "${NETWORK}" \
   -- \
   charge \
+  --merchant "${DEMO_MERCHANT}" \
   --subscription_id "${SUBSCRIPTION_ID}"
 
 echo
@@ -55,6 +61,7 @@ SECOND_CHARGE_OUTPUT="$(
     --network "${NETWORK}" \
     -- \
     charge \
+    --merchant "${DEMO_MERCHANT}" \
     --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"
 SECOND_CHARGE_STATUS=$?

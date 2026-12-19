@@ -71,24 +71,42 @@ fn no_charge_is_allowed_after_the_end_ledger() {
 #[test]
 fn an_end_ledger_that_is_not_in_the_future_is_refused() {
     let s = Setup::new();
-    for expires_at in [0, START_LEDGER - 1, START_LEDGER] {
-        expect_err(
-            s.client.try_subscribe_until(
-                &s.subscriber,
-                &s.merchant,
-                &s.token.address,
-                &AMOUNT,
-                &INTERVAL,
-                &CAP,
-                &0,
-                &expires_at,
-            ),
-            Error::InvalidExpiry,
-        );
+    let current = s.ledger();
+    assert_eq!(current, START_LEDGER);
+
+    // (expires_at, should_succeed)
+    let cases = [
+        (0u32, true),
+        (current - 1, false),
+        (current, false),
+        (current + 1, true),
+    ];
+
+    for (expires_at, should_succeed) in cases {
+        let next_id_before = s.client.get_subscription_count();
+        if should_succeed {
+            let id = subscribe_until(&s, expires_at);
+            assert_eq!(id, next_id_before);
+            assert_eq!(s.sub(id).expires_at, expires_at);
+            assert_eq!(s.client.get_subscription_count(), next_id_before + 1);
+        } else {
+            expect_err(
+                s.client.try_subscribe_until(
+                    &s.subscriber,
+                    &s.merchant,
+                    &s.token.address,
+                    &AMOUNT,
+                    &INTERVAL,
+                    &CAP,
+                    &0,
+                    &expires_at,
+                ),
+                Error::InvalidExpiry,
+            );
+            // A rejected call must not consume a subscription id.
+            assert_eq!(s.client.get_subscription_count(), next_id_before);
+        }
     }
-    // The very next ledger is a valid end ledger.
-    let id = subscribe_until(&s, START_LEDGER + 1);
-    assert_eq!(s.sub(id).expires_at, START_LEDGER + 1);
 }
 
 #[test]
@@ -111,6 +129,7 @@ fn a_trial_that_ends_after_expiry_makes_the_first_charge_impossible() {
     // The trial runs well past the subscription's expiry.
     let id = subscribe_until_with_trial(&s, 10 * INTERVAL, end);
     assert_eq!(s.sub(id).expires_at, end);
+    assert_eq!(s.sub(id).trial_ledgers, 10 * INTERVAL);
 
     // While the trial is still running the subscription is not chargeable.
     s.advance(INTERVAL);
@@ -135,6 +154,7 @@ fn a_trial_that_ends_before_expiry_allows_a_first_charge() {
     let trial = 2 * INTERVAL;
     let id = subscribe_until_with_trial(&s, trial, end);
     assert_eq!(s.sub(id).expires_at, end);
+    assert_eq!(s.sub(id).trial_ledgers, trial);
 
     // During the trial nothing can be charged.
     s.advance(INTERVAL);

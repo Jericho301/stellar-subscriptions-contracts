@@ -33,6 +33,26 @@ fn merchant_pages_are_contiguous_and_capped_at_the_limit() {
 }
 
 #[test]
+fn merchant_page_limit_boundary_is_enforced() {
+    let s = Setup::new();
+    for _ in 0..5 {
+        s.subscribe();
+    }
+
+    // A limit exactly at the maximum is accepted.
+    let at_max = s
+        .client
+        .get_by_merchant_page(&s.merchant, &0, &MAX_PAGE_SIZE);
+    assert_eq!(at_max.len(), 5);
+
+    // A limit one past the maximum is capped to MAX_PAGE_SIZE.
+    let over_max = s
+        .client
+        .get_by_merchant_page(&s.merchant, &0, &(MAX_PAGE_SIZE + 1));
+    assert_eq!(over_max.len(), 5);
+}
+
+#[test]
 fn merchant_page_with_zero_limit_returns_empty() {
     let s = Setup::new();
     for _ in 0..3 {

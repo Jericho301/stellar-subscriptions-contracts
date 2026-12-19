@@ -14,6 +14,17 @@ discriminants are append-only and never renumbered.
   interval_ledgers, total_cap, plan_id)` overload, which forwards to
   `subscribe` with `trial_ledgers = 0`, or pass `trial_ledgers = 0`
   explicitly to `subscribe`.
+- **ABI break:** `get_by_plan_page`'s offset parameter is renamed from
+  `start` to `offset`, matching `get_by_subscriber_page` and
+  `get_by_merchant_page`. Generated clients and callers passing `start` must
+  be updated.
+- Page views now reject a `limit` above the contract's `MAX_PAGE_SIZE` with
+  `Error::PageLimitTooLarge`, instead of letting the host fail with a budget
+  error. Callers requesting more entries must page through the results.
+- Plan views (`get_by_plan`, `get_by_plan_page`, and the plan subscription
+  count) no longer list `Exhausted` or `MerchantEnded` subscriptions; only
+  active, paused and cancelled subscriptions are returned. See
+  [docs/subscription.md](docs/subscription.md).
 
 ### Added
 - `subscribe_simple`: convenience overload of `subscribe` with no trial
