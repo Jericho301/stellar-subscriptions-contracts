@@ -12,6 +12,7 @@ mod due_views;
 mod events;
 mod expiry;
 mod fuzz;
+mod fuzz_charge_agreement;
 mod hostile_token;
 mod integration;
 mod interval_limits;
