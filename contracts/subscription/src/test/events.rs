@@ -56,7 +56,6 @@ fn subscribe_with_trial_emits_trial_and_expiry() {
         &CAP,
         &0,
         &trial,
-        &0,
     );
     assert_only_event(
         &s,

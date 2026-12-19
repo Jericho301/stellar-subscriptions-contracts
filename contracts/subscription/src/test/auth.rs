@@ -61,6 +61,7 @@ fn charge_by_a_contract_account_merchant_uses_correct_authorization() {
         &INTERVAL,
         &CAP,
         &0,
+        &0,
     );
     s.advance(INTERVAL);
 
@@ -226,6 +227,7 @@ fn every_state_changing_function_rejects_a_call_with_no_signature() {
             &AMOUNT,
             &INTERVAL,
             &CAP,
+            &0,
             &0,
         )
         .is_err());

@@ -670,9 +670,23 @@ impl SubscriptionContract {
             sub.interval_ledgers,
         )?;
 
+        let first_association = sub.plan_id != plan_id;
         sub.plan_id = plan_id;
         storage::write_sub(&env, &sub);
         storage::push_index(&env, DataKey::ByPlan(plan_id), subscription_id);
+
+        // After all local state is written: bump the plan's subscriber count,
+        // matching `subscribe`. A failure rolls back the whole call.
+        if first_association {
+            let plan_contract =
+                storage::read_plan_contract(&env).ok_or(Error::PlanContractNotSet)?;
+            let incremented =
+                PlanClient::new(&env, &plan_contract).try_increment_subscriber_count(&plan_id);
+            if !matches!(incremented, Ok(Ok(()))) {
+                return Err(Error::PlanNotFound);
+            }
+        }
+
         storage::bump_instance(&env);
 
         PlanAssociated {
