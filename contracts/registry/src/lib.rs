@@ -306,7 +306,7 @@ impl RegistryContract {
     }
 
     /// A page of subscription ids whose last reported status is `status`
-    /// (0 Active, 1 Paused, 2 Cancelled, 3 Exhausted).
+    /// (0 Active, 1 Paused, 2 Cancelled, 3 Exhausted, 4 MerchantEnded).
     ///
     /// Returns at most `limit` ids, starting at offset `start` within the
     /// index for that status. `limit` may be at most [`MAX_PAGE_SIZE`]. An
@@ -317,7 +317,7 @@ impl RegistryContract {
         start: u32,
         limit: u32,
     ) -> Result<Vec<u64>, Error> {
-        if status > STATUS_EXHAUSTED {
+        if status > STATUS_MERCHANT_ENDED {
             return Err(Error::InvalidStatus);
         }
         if limit > MAX_PAGE_SIZE {

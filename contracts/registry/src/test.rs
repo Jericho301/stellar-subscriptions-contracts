@@ -625,6 +625,26 @@ fn status_change_moves_the_id_between_indexes() {
 }
 
 #[test]
+fn merchant_ended_records_are_listed_by_status() {
+    let s = Setup::new();
+    s.register(1);
+    s.register(2);
+    s.client
+        .update_subscription(&1, &100, &STATUS_MERCHANT_ENDED);
+
+    assert_eq!(
+        ids(s
+            .client
+            .get_sub_records_by_status(&STATUS_MERCHANT_ENDED, &0, &10)),
+        std::vec![1]
+    );
+    assert_eq!(
+        ids(s.client.get_sub_records_by_status(&STATUS_ACTIVE, &0, &10)),
+        std::vec![2]
+    );
+}
+
+#[test]
 fn status_index_pages_by_start_and_limit() {
     let s = Setup::new();
     for id in 1..=5 {
@@ -727,7 +747,7 @@ fn pages_cover_the_whole_index_in_order() {
 fn status_index_rejects_unknown_status_and_oversized_pages() {
     let s = Setup::new();
     expect_err(
-        s.client.try_get_sub_records_by_status(&4, &0, &10),
+        s.client.try_get_sub_records_by_status(&5, &0, &10),
         Error::InvalidStatus,
     );
     expect_err(

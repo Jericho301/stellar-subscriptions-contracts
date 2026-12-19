@@ -34,6 +34,10 @@ discriminants are append-only and never renumbered.
 - CI runs the invariant fuzz test 500 cases deep; `PROPTEST_CASES` sets the
   depth locally (default 48).
 
+### Fixed
+- Registry: `get_sub_records_by_status` accepts `STATUS_MERCHANT_ENDED` (4),
+  which the registry already indexes, instead of returning `InvalidStatus`.
+
 ## 0.1.0 (Testnet, 2026-09-15)
 
 ### Added
