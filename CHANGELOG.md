@@ -5,6 +5,19 @@ discriminants are append-only and never renumbered.
 
 ## Unreleased
 
+### Interface summary (0.2.0)
+- Subscription entry points added since 0.1.0: `subscribe_simple`,
+  `subscribe_until`, `batch_charge_soft`, `charge_status`, `is_chargeable`,
+  `remaining_cap`, `get_by_subscriber`, `get_by_merchant`; registry status
+  `STATUS_MERCHANT_ENDED`. See the Added list below for details.
+- Errors are append-only; see `docs/errors.md` for the current codes
+  (for example `InvalidExpiry`, `ListTooLarge`, `PageSizeTooLarge`).
+- Release tags: `.github/workflows/release.yml` runs on any tag matching
+  `v*` (for example `v0.2.0`), builds the three contract wasm files with the
+  pinned toolchain and attaches them to a GitHub release. Tag format is
+  `v<major>.<minor>.<patch>`.
+- Maintainers tag with: `git tag -a v0.2.0 -m "Interface 0.2.0" && git push origin v0.2.0`
+
 ### Changed
 - **ABI break:** `subscribe` now takes a required `trial_ledgers: u32`
   argument. Callers compiled against the old signature (testnet scripts, CLI
