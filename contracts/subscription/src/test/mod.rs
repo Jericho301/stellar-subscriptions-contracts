@@ -15,6 +15,7 @@ mod hostile_token;
 mod integration;
 mod interval_limits;
 mod invariant_cap;
+mod lower_cap;
 mod invariant_interval;
 mod invariant_revocation;
 mod merchant_end_registry;
