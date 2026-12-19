@@ -80,6 +80,7 @@ impl ReentrantPlan {
                 &INTERVAL,
                 &CAP,
                 &0,
+                &0,
             );
             env.storage()
                 .instance()
@@ -94,6 +95,7 @@ impl ReentrantPlan {
                 &AMOUNT,
                 &INTERVAL,
                 &CAP,
+                &0,
                 &0,
             );
         }
@@ -145,6 +147,7 @@ fn plan_contract_reentering_subscription_during_get_plan_is_rejected_by_host() {
             &INTERVAL,
             &CAP,
             &1,
+            &0,
         ),
         Error::PlanNotFound,
     );
@@ -170,6 +173,7 @@ fn plan_contract_reentering_subscription_during_get_plan_is_rejected_by_host() {
         &INTERVAL,
         &CAP,
         &1,
+        &0,
     );
     assert!(plan.nested_subscribe_rejected());
     assert_eq!(id, 1);
