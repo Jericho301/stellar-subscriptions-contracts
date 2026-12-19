@@ -50,17 +50,23 @@ SUBSCRIBER_IDENTITY="${SUBSCRIBER_IDENTITY:-${DEMO_SUBSCRIBER_IDENTITY:-demo-sub
 EXPIRY_LEDGERS="${EXPIRY_LEDGERS:-518400}"
 
 if [[ -z "${EXPIRES_AT_LEDGER:-}" ]]; then
+  # Ask the RPC for the latest ledger sequence instead of guessing from a
+  # subscription id (id 0 does not exist on a fresh network).
   CURRENT_LEDGER="$(
-    stellar contract invoke \
-      --id "${SUBSCRIPTION_CONTRACT_ID}" \
-      --source "${SUBSCRIBER_IDENTITY}" \
+    stellar network health \
       --network "${NETWORK}" \
       --rpc-url "${RPC_URL}" \
-      --network-passphrase "${NETWORK_PASSPHRASE}" \
-      --send=no \
-      -- \
-      get_subscription --subscription_id 0 2>/dev/null | grep -o '"[0-9]*"' | head -1 | tr -d '"'
+      --network-passphrase "${NETWORK_PASSPHRASE}" 2>/dev/null \
+      | grep -o '"latestLedger":[0-9]*' | head -1 | cut -d: -f2
   )"
+  if [[ -z "${CURRENT_LEDGER}" ]]; then
+    CURRENT_LEDGER="$(
+      curl -sS -X POST "${RPC_URL}" \
+        -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"getLatestLedger"}' \
+        | grep -o '"sequence":[0-9]*' | head -1 | cut -d: -f2
+    )"
+  fi
   CURRENT_LEDGER="${CURRENT_LEDGER:-0}"
   EXPIRES_AT_LEDGER=$((CURRENT_LEDGER + EXPIRY_LEDGERS))
 fi
@@ -76,6 +82,7 @@ cat <<EOF
     subscription:       ${SUBSCRIPTION_CONTRACT_ID}
     plan id:            ${PLAN_ID}
     subscriber identity:${SUBSCRIBER_IDENTITY}
+    subscriber address: ${SUBSCRIBER_ADDRESS:-${SUBSCRIBER_IDENTITY}}
     expires_at_ledger:  ${EXPIRES_AT_LEDGER} (~30 days out)
 
     Expected outcome:
@@ -93,6 +100,10 @@ EOF
 
 echo "==> calling subscribe_until..."
 
+SUBSCRIBER_ADDRESS="$(
+  stellar keys address "${SUBSCRIBER_IDENTITY}" 2>/dev/null || echo "${SUBSCRIBER_IDENTITY}"
+)"
+
 SUBSCRIBE_OUTPUT="$(
   stellar contract invoke \
     --id "${SUBSCRIPTION_CONTRACT_ID}" \
@@ -103,7 +114,7 @@ SUBSCRIBE_OUTPUT="$(
     -- \
     subscribe_until \
       --plan_id "${PLAN_ID}" \
-      --subscriber "${SUBSCRIBER_IDENTITY}" \
+      --subscriber "${SUBSCRIBER_ADDRESS}" \
       --expires_at_ledger "${EXPIRES_AT_LEDGER}"
 )"
 
@@ -126,7 +137,7 @@ cat <<EOF
     expires_at_ledger:    ${EXPIRES_AT_LEDGER}
 
     Next steps:
-      - Charge the subscription:  SUBSCRIPTION_ID=${SUBSCRIPTION_ID} ./examples/charge.sh
+      - Charge the subscription:  PLAN_ID=${PLAN_ID} SUBSCRIPTION_ID=${SUBSCRIPTION_ID} ./examples/charge.sh
       - Pause the subscription:   SUBSCRIPTION_ID=${SUBSCRIPTION_ID} ./examples/pause.sh
       - Cancel the subscription:  SUBSCRIPTION_ID=${SUBSCRIPTION_ID} ./examples/cancel.sh
 

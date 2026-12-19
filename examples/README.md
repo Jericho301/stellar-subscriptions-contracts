@@ -45,11 +45,18 @@ previous step:
    need a trial must call `subscribe` directly with an explicit
    `trial_ledgers` argument (the ABI-breaking change is documented in
    `CHANGELOG.md`).
-3. **`charge.sh`** — `demo-owner` charges the subscription for one interval.
+3. **`subscribe-with-trial.sh`** — `demo-sub` subscribes to the plan created in
+   step 1 using `subscribe` directly with an explicit `trial_ledgers`
+   argument. Prints the expected trial state and the first charge time after
+   the trial ends.
+4. **`subscribe-until.sh`** — `demo-sub` subscribes with a fixed end ledger
+   (`subscribe_until`), so the subscription expires automatically instead of
+   renewing indefinitely. Prints the expected expiry ledger.
+5. **`charge.sh`** — `demo-owner` charges the subscription for one interval.
    Prints the expected amount moved and the new next-charge time.
-4. **`pause.sh`** — `demo-sub` pauses the subscription. Prints the expected
+6. **`pause.sh`** — `demo-sub` pauses the subscription. Prints the expected
    paused state and that no charge can occur while paused.
-5. **`cancel.sh`** — `demo-sub` cancels the subscription. Prints the expected
+7. **`cancel.sh`** — `demo-sub` cancels the subscription. Prints the expected
    terminal state and that further charges are rejected.
 
 Each script is idempotent-friendly: re-running it prints the expected outcome
@@ -65,6 +72,8 @@ call (for example, charging twice in the same interval).
   `get_subscription` method is deprecated.
 - If a script fails, check that you sourced the deploy environment and that the
   identities above exist and are funded on Testnet.
+- CI runs every script in the order above against a local Stellar network
+  started with `scripts/deploy.sh`; any non-zero exit fails the build.
 ## Example contracts must compile on every PR
 
 `budget-exhausting-token/` is a workspace member, so `make check`

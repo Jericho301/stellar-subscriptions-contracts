@@ -28,6 +28,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 : "${SUBSCRIPTION_CONTRACT_ID:?SUBSCRIPTION_CONTRACT_ID must be set (see examples/env.sh)}"
+: "${SUBSCRIPTION_ID:?SUBSCRIPTION_ID must be set (see examples/env.sh)}"
 : "${DEMO_SUBSCRIBER:?DEMO_SUBSCRIBER must be set (see examples/env.sh)}"
 : "${DEMO_MERCHANT:?DEMO_MERCHANT must be set (see examples/env.sh)}"
 
@@ -59,6 +60,8 @@ stellar contract invoke \
   --network "${NETWORK}" \
   -- \
   pause \
+  --subscription_id "${SUBSCRIPTION_ID}" \
+  --subscriber "${DEMO_SUBSCRIBER}"
   --subscription_id "${SUBSCRIPTION_ID}"
 
 echo
@@ -79,6 +82,8 @@ CHARGE_OUTPUT="$(
     --network "${NETWORK}" \
     -- \
     charge \
+    --subscription_id "${SUBSCRIPTION_ID}" \
+    --merchant "${DEMO_MERCHANT}" 2>&1
     --merchant "${DEMO_MERCHANT}" \
     --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"

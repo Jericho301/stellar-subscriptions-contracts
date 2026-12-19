@@ -83,6 +83,14 @@ SUBSCRIBE_OUTPUT="$(
     --rpc-url "${RPC_URL}" \
     --network-passphrase "${NETWORK_PASSPHRASE}" \
     -- \
+    subscribe_simple \
+      --subscriber "${SUBSCRIBER_IDENTITY}" \
+      --merchant "${MERCHANT_IDENTITY}" \
+      --token "${TOKEN_CONTRACT_ID}" \
+      --amount_per_period "${AMOUNT_PER_PERIOD}" \
+      --interval_ledgers "${INTERVAL_LEDGERS}" \
+      --total_cap "${TOTAL_CAP}" \
+      --plan_id "${PLAN_ID}"
     subscribe \
       --plan_id "${PLAN_ID}" \
       --subscriber "${DEMO_SUBSCRIBER}" \

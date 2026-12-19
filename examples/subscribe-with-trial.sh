@@ -41,7 +41,11 @@ if [[ -z "${PLAN_ID:-}" ]]; then
   exit 1
 fi
 
-SUBSCRIBER_IDENTITY="${SUBSCRIBER_IDENTITY:-${DEMO_SUBSCRIBER_IDENTITY:-demo-subscriber}}"
+SUBSCRIBER_ADDRESS="${SUBSCRIBER_ADDRESS:-${DEMO_SUBSCRIBER_ADDRESS:-}}"
+if [[ -z "${SUBSCRIBER_ADDRESS}" ]]; then
+  echo "error: SUBSCRIBER_ADDRESS is not set (expected to be exported by examples/env.sh)." >&2
+  exit 1
+fi
 
 # ~1 week of ledgers at the Stellar network's ~5s average close time.
 # 7 days * 24h * 60m * 60s / 5s = 120,960 ledgers.
@@ -57,7 +61,7 @@ cat <<EOF
     rpc url:            ${RPC_URL}
     subscription:       ${SUBSCRIPTION_CONTRACT_ID}
     plan id:            ${PLAN_ID}
-    subscriber identity:${SUBSCRIBER_IDENTITY}
+    subscriber address: ${SUBSCRIBER_ADDRESS}
     trial_ledgers:      ${TRIAL_LEDGERS} (~1 week)
 
     Expected outcome:
@@ -77,14 +81,14 @@ echo "==> calling subscribe with a trial period..."
 SUBSCRIBE_OUTPUT="$(
   stellar contract invoke \
     --id "${SUBSCRIPTION_CONTRACT_ID}" \
-    --source "${SUBSCRIBER_IDENTITY}" \
+    --source "${SUBSCRIBER_IDENTITY:-${DEMO_SUBSCRIBER_IDENTITY:-demo-subscriber}}" \
     --network "${NETWORK}" \
     --rpc-url "${RPC_URL}" \
     --network-passphrase "${NETWORK_PASSPHRASE}" \
     -- \
     subscribe \
       --plan_id "${PLAN_ID}" \
-      --subscriber "${SUBSCRIBER_IDENTITY}" \
+      --subscriber "${SUBSCRIBER_ADDRESS}" \
       --trial_ledgers "${TRIAL_LEDGERS}"
 )"
 

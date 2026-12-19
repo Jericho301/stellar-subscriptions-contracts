@@ -14,11 +14,11 @@
 #   SUBSCRIPTION_ID=<id> ./examples/cancel.sh
 #
 # Prerequisites:
-#   - The contract must already be deployed and initialised on Testnet
-#     (see deploy.sh / verify-testnet.sh).
+#   - The contract must already be deployed and initialised on the local
+#     network (see scripts/deploy.sh).
 #   - The demo plan must exist and the demo subscriber must be subscribed
 #     (run examples/create-plan.sh and examples/subscribe.sh first).
-#   - The demo identities must be funded on Testnet.
+#   - The demo identities must be funded on the local network.
 
 set -euo pipefail
 
@@ -35,6 +35,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/env.sh"
 
 echo "==> Cancelling subscription"
+echo "    Contract:     ${SUBSCRIPTION_CONTRACT_ID}"
+echo "    Subscriber:   ${DEMO_SUBSCRIBER}"
+echo "    Plan:         ${DEMO_PLAN_ID}"
+echo "    Subscription: ${SUBSCRIPTION_ID}"
 echo "    Contract:        ${SUBSCRIPTION_CONTRACT_ID}"
 echo "    Subscriber:      ${DEMO_SUBSCRIBER}"
 echo "    Subscription ID: ${SUBSCRIPTION_ID}"
@@ -70,6 +74,7 @@ CHARGE_OUTPUT="$(
     -- \
     charge \
     --merchant "${DEMO_MERCHANT}" \
+    --subscriber "${DEMO_SUBSCRIBER}" \
     --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"
 CHARGE_STATUS=$?
