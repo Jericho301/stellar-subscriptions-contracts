@@ -8,4 +8,7 @@ description = "Constants shared by the Stellar subscriptions contracts"
 [lib]
 doctest = false
 
+[lints]
+workspace = true
+
 [dependencies]
