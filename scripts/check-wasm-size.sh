@@ -31,15 +31,32 @@ require_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "'$1' is required but not found. Install it and retry."
 }
 
-require_cmd jq
-
 UPDATE_MODE=0
-if [[ "${1:-}" == "--update" ]]; then
-  UPDATE_MODE=1
+usage() {
+  printf 'Usage: %s [--update | --json]\n' "${BASH_SOURCE[0]}" >&2
+  printf '  --update  rewrite the budget file with current sizes\n' >&2
+  printf '  --json    emit check results as JSON\n' >&2
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    --update) UPDATE_MODE=1 ;;
+    --json) JSON_MODE=1 ;;
+    *)
+      echo "ERROR: unknown option: $arg" >&2
+      usage
+      exit 2
+      ;;
+  esac
+done
+
+if [[ $UPDATE_MODE -eq 1 && $JSON_MODE -eq 1 ]]; then
+  echo "ERROR: --update and --json cannot be used together" >&2
+  usage
+  exit 2
 fi
-if [[ "${1:-}" == "--json" ]]; then
-  JSON_MODE=1
-fi
+
+require_cmd jq
 
 # ---------------------------------------------------------------------------
 # Build contract list from the budget file
