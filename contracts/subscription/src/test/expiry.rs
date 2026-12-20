@@ -2,7 +2,7 @@
 //! charged. It only narrows what the merchant may do.
 
 use super::setup::{expect_err, Setup, AMOUNT, CAP, INTERVAL, START_LEDGER};
-use crate::Error;
+use crate::{Error, SubStatus};
 
 fn subscribe_until(s: &Setup, expires_at: u32) -> u64 {
     s.client.subscribe_until(
@@ -197,4 +197,34 @@ fn is_chargeable_is_true_at_exactly_expiry() {
 
     s.set_ledger(end);
     assert!(s.client.is_chargeable(&id));
+}
+
+#[test]
+fn resuming_an_expired_subscription_succeeds_but_charge_still_fails() {
+    // Current behaviour (see #385 and docs/design/385-386-expiry-resume-and-allowance.md):
+    // `resume` only inspects `status`, not `expires_at`, so a paused
+    // subscription that has passed its end ledger can still transition back to
+    // `Active`. Charging remains blocked by `charge`'s expiry check.
+    let s = Setup::new();
+    let end = START_LEDGER + INTERVAL;
+    let id = subscribe_until(&s, end);
+
+    s.client.pause(&s.subscriber, &id);
+    assert_eq!(s.sub(id).status, SubStatus::Paused);
+
+    // Move strictly past expiry while the subscription is paused.
+    s.set_ledger(end + 1);
+    s.client.resume(&s.subscriber, &id);
+    assert_eq!(s.sub(id).status, SubStatus::Active);
+    assert_eq!(s.sub(id).next_charge_ledger, end + 1);
+    assert_eq!(s.sub(id).expires_at, end);
+
+    // Even though it is Active again, it is not chargeable and charge refuses.
+    assert!(!s.client.is_chargeable(&id));
+    let before = s.snapshot(id);
+    expect_err(
+        s.client.try_charge(&s.merchant, &id),
+        Error::SubscriptionExpired,
+    );
+    assert_eq!(s.snapshot(id), before);
 }
