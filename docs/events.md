@@ -115,10 +115,12 @@ will be emitted for this subscription.
 | topic 0 | event name | `Symbol` | `"cancelled"` |
 | topic 1 | subscription_id | `u64` | e.g. `1` |
 | topic 2 | subscriber | `Address` | subscriber's Stellar address |
-| data 0 | total_charged | `i128` | total charged before cancellation |
-| data 1 | unused_cap | `i128` | cap that was authorized but never charged |
-| data 2 | allowance_updated | `bool` | whether the token allowance was cleaned up |
-| data 3 | registry_updated | `bool` | whether the registry recorded the cancellation |
+| data 0 | token | `Address` | the subscription's token contract address |
+| data 1 | amount_per_period | `i128` | charge amount per billing interval |
+| data 2 | total_charged | `i128` | total charged before cancellation |
+| data 3 | unused_cap | `i128` | cap that was authorized but never charged |
+| data 4 | allowance_updated | `bool` | whether the token allowance was cleaned up |
+| data 5 | registry_updated | `bool` | whether the registry recorded the cancellation |
 
 **When emitted:** at the end of `cancel()`, after state is written.
 `allowance_updated` and `registry_updated` may be `false` if the
@@ -138,6 +140,8 @@ effective.
     "GBKAVFZ5GCZMMIV3ZKZL5USKFYT5DBBZTY4P5V5J75ANHWTX7GASETK4"
   ],
   "data": [
+    "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCNIM",
+    10000000,
     10000000,
     110000000,
     true,
@@ -190,10 +194,14 @@ subscription.
 | topic 0 | event name | `Symbol` | `"merchant_ended"` |
 | topic 1 | subscription_id | `u64` | the ended subscription's id |
 | topic 2 | merchant | `Address` | merchant who ended the subscription |
-| data 0 | total_charged | `i128` | cumulative amount charged before the subscription ended |
+| data 0 | token | `Address` | the subscription's token contract address |
+| data 1 | amount_per_period | `i128` | charge amount per billing interval |
+| data 2 | total_charged | `i128` | cumulative amount charged before the subscription ended |
+| data 3 | registry_updated | `bool` | whether the registry recorded the end |
 
 **When emitted:** at the end of a successful `merchant_end()` call, after state
-is written and the registry follow-up is attempted.
+is written and the registry follow-up is attempted. `registry_updated` may be
+`false` if the registry call failed; the end itself is always effective.
 
 **Decoded example:**
 
@@ -207,7 +215,12 @@ is written and the registry follow-up is attempted.
     4,
     "GCLAL5UFF47MT7JMJHSS4BWXMMKJSTGYE62HJ5X77N45UKLF7BIDKKTU"
   ],
-  "data": [30000000]
+  "data": [
+    "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCNIM",
+    10000000,
+    30000000,
+    true
+  ]
 }
 ```
 

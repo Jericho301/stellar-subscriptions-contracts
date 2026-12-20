@@ -727,7 +727,7 @@ fn pages_cover_the_whole_index_in_order() {
 fn status_index_rejects_unknown_status_and_oversized_pages() {
     let s = Setup::new();
     expect_err(
-        s.client.try_get_sub_records_by_status(&4, &0, &10),
+        s.client.try_get_sub_records_by_status(&5, &0, &10),
         Error::InvalidStatus,
     );
     expect_err(
@@ -880,4 +880,52 @@ fn set_writers_accepts_arbitrary_non_contract_addresses() {
     let writers = s.client.get_writers();
     assert_eq!(writers.subscription_contract, wallet_a);
     assert_eq!(writers.plan_contract, wallet_b);
+}
+
+// ── Issue #392: get_sub_records_by_status must accept STATUS_MERCHANT_ENDED ─
+
+#[test]
+fn merchant_ended_records_are_listed_by_status() {
+    let s = Setup::new();
+    s.register(1);
+    s.register(2);
+    s.register(3);
+    s.client
+        .update_subscription(&1, &0, &STATUS_MERCHANT_ENDED);
+    s.client
+        .update_subscription(&3, &0, &STATUS_MERCHANT_ENDED);
+
+    let page = ids(
+        s.client
+            .get_sub_records_by_status(&STATUS_MERCHANT_ENDED, &0, &10),
+    );
+    assert_eq!(page, std::vec![1, 3]);
+    // The remaining subscription is still active.
+    assert_eq!(
+        ids(s.client.get_sub_records_by_status(&STATUS_ACTIVE, &0, &10)),
+        std::vec![2]
+    );
+}
+
+#[test]
+fn status_4_is_no_longer_rejected_as_invalid() {
+    let s = Setup::new();
+    s.register(1);
+    s.client
+        .update_subscription(&1, &0, &STATUS_MERCHANT_ENDED);
+    // STATUS_MERCHANT_ENDED == 4; must not return InvalidStatus.
+    let page = ids(
+        s.client
+            .get_sub_records_by_status(&STATUS_MERCHANT_ENDED, &0, &10),
+    );
+    assert_eq!(page, std::vec![1]);
+}
+
+#[test]
+fn status_5_is_still_rejected_as_invalid() {
+    let s = Setup::new();
+    expect_err(
+        s.client.try_get_sub_records_by_status(&5, &0, &10),
+        Error::InvalidStatus,
+    );
 }

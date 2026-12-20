@@ -32,14 +32,19 @@ stateDiagram-v2
     Paused --> Active: resume (subscriber)
     Active --> Cancelled: cancel (subscriber)
     Paused --> Cancelled: cancel (subscriber)
+    MerchantEnded --> Cancelled: cancel (subscriber)
+    Active --> MerchantEnded: merchant_end (merchant)
+    Paused --> MerchantEnded: merchant_end (merchant)
     Active --> Exhausted: charge reaching total_cap
     Cancelled --> [*]
     Exhausted --> [*]
+    MerchantEnded --> [*]
 ```
 
-`Cancelled` and `Exhausted` are final. Status discriminants are part of the
-interface (`Active = 0`, `Paused = 1`, `Cancelled = 2`, `Exhausted = 3`) and
-are never renumbered.
+`Cancelled`, `Exhausted`, and `MerchantEnded` are final states; a subscription
+in any of them can never be charged again. Status discriminants are part of the
+interface (`Active = 0`, `Paused = 1`, `Cancelled = 2`, `Exhausted = 3`,
+`MerchantEnded = 4`) and are never renumbered.
 
 ## Who may call what
 
@@ -266,7 +271,8 @@ succeeds and reports the outcome in the event's `registry_updated` flag.
 | `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, trial_ledgers, expires_at |
 | `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, expires_at |
 | `charged` | subscription_id, merchant | token, amount, total_charged, next_charge_ledger, exhausted |
-| `cancelled` | subscription_id, subscriber | total_charged, unused_cap, allowance_updated, registry_updated |
+| `cancelled` | subscription_id, subscriber | token, amount_per_period, total_charged, unused_cap, allowance_updated, registry_updated |
+| `merchant_ended` | subscription_id, merchant | token, amount_per_period, total_charged, registry_updated |
 | `paused` | subscription_id, subscriber | ledger |
 | `resumed` | subscription_id, subscriber | next_charge_ledger |
 

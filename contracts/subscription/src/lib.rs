@@ -550,6 +550,8 @@ impl SubscriptionContract {
         Cancelled {
             subscription_id,
             subscriber: sub.subscriber,
+            token: sub.token,
+            amount_per_period: sub.amount_per_period,
             total_charged: sub.total_charged,
             // Reporting only. total_charged <= total_cap always holds, and
             // saturating keeps this line from ever blocking a cancel.
@@ -762,14 +764,17 @@ impl SubscriptionContract {
         Self::remove_from_plan_index(&env, &sub);
 
         // Ending must succeed even if the registry refuses the follow-up
-        // update; that outcome is reporting-only and never blocks it.
-        let _ = Self::report(&env, &sub);
+        // update; that outcome is reported in the event rather than blocking it.
+        let registry_updated = Self::report(&env, &sub).is_ok();
 
         storage::bump_instance(&env);
         MerchantEnded {
             subscription_id,
             merchant: sub.merchant,
+            token: sub.token,
+            amount_per_period: sub.amount_per_period,
             total_charged: sub.total_charged,
+            registry_updated,
         }
         .publish(&env);
         Ok(())
