@@ -299,6 +299,7 @@ impl RegistryContract {
     /// reads the whole index in one call, so its cost is O(n) in the number
     /// of subscriptions ever registered and eventually exceeds the
     /// transaction budget. Use the paginated function for any listing.
+    #[deprecated(note = "use get_all_subscriptions_page to stay within the instruction budget")]
     pub fn get_all_subscriptions(env: Env) -> Vec<u64> {
         storage::read_all_ids(&env)
     }
@@ -399,7 +400,8 @@ impl RegistryContract {
     ///
     /// Costs one record read per registered subscription, so it grows with
     /// the whole index and can exceed the instruction budget at scale. Prefer
-    /// `get_active_subscriptions_page`.
+    /// [`Self::get_active_subscriptions_page`].
+    #[deprecated(note = "use get_active_subscriptions_page to stay within the instruction budget")]
     pub fn get_active_subscriptions(env: Env) -> Result<Vec<u64>, Error> {
         let mut out = Vec::new(&env);
         for id in storage::read_all_ids(&env).iter() {

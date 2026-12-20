@@ -29,7 +29,10 @@ pub const VERSION: u32 = 1;
 pub const MAX_NAME_LEN: u32 = 64;
 
 /// Largest page a paginated getter will return in one call.
-pub const MAX_PAGE_SIZE: u32 = 1000;
+///
+/// Set to 50 — reading more than ~50 persistent entries in a single
+/// Soroban transaction exceeds the per-transaction instruction budget.
+pub const MAX_PAGE_SIZE: u32 = 50;
 /// Longest accepted plan description, in bytes.
 pub const MAX_DESCRIPTION_LEN: u32 = 256;
 
