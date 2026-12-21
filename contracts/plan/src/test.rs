@@ -748,6 +748,48 @@ fn get_plans_by_merchant_page_returns_the_requested_slice() {
 }
 
 #[test]
+fn get_active_plans_by_merchant_page_returns_only_active_plans() {
+    let s = Setup::new();
+    let a = s.create(&s.merchant, "A");
+    let b = s.create(&s.merchant, "B");
+    let c = s.create(&s.merchant, "C");
+    let d = s.create(&s.merchant, "D");
+    let e = s.create(&s.merchant, "E");
+    s.client.deactivate_plan(&s.merchant, &b);
+    s.client.deactivate_plan(&s.merchant, &d);
+
+    assert_eq!(
+        ids(s.client.get_active_plans_by_merchant_page(&s.merchant, &0, &2)),
+        [a, c]
+    );
+    assert_eq!(
+        ids(s.client.get_active_plans_by_merchant_page(&s.merchant, &3, &2)),
+        [e]
+    );
+    let empty: std::vec::Vec<u64> = std::vec::Vec::new();
+    assert_eq!(
+        ids(s.client.get_active_plans_by_merchant_page(&s.merchant, &5, &2)),
+        empty
+    );
+}
+
+#[test]
+fn get_active_plans_by_merchant_page_rejects_an_invalid_limit() {
+    let s = Setup::new();
+    s.create(&s.merchant, "A");
+    expect_err(
+        s.client
+            .try_get_active_plans_by_merchant_page(&s.merchant, &0, &0),
+        Error::InvalidPageSize,
+    );
+    expect_err(
+        s.client
+            .try_get_active_plans_by_merchant_page(&s.merchant, &0, &(MAX_PAGE_SIZE + 1)),
+        Error::InvalidPageSize,
+    );
+}
+
+#[test]
 fn get_plans_by_token_returns_empty_when_none() {
     let s = Setup::new();
     let token = Address::generate(&s.env);
@@ -808,10 +850,18 @@ fn get_plans_by_token_respects_offset_and_limit() {
 }
 
 #[test]
-fn get_plans_by_token_zero_limit_returns_empty() {
+fn get_plans_by_token_rejects_an_invalid_limit() {
     let s = Setup::new();
     s.create(&s.merchant, "A");
-    assert!(s.client.get_plans_by_token(&s.token, &0, &0).is_empty());
+    expect_err(
+        s.client.try_get_plans_by_token(&s.token, &0, &0),
+        Error::InvalidPageSize,
+    );
+    expect_err(
+        s.client
+            .try_get_plans_by_token(&s.token, &0, &(MAX_PAGE_SIZE + 1)),
+        Error::InvalidPageSize,
+    );
 }
 
 #[test]
