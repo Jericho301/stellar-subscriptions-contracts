@@ -264,13 +264,20 @@ succeeds and reports the outcome in the event's `registry_updated` flag.
 | Event | Topics | Data |
 |---|---|---|
 | `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, trial_ledgers, expires_at |
-| `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, expires_at |
 | `charged` | subscription_id, merchant | token, amount, total_charged, next_charge_ledger, exhausted |
-| `cancelled` | subscription_id, subscriber | total_charged, unused_cap, allowance_updated, registry_updated |
+| `cancelled` | subscription_id, subscriber | ledger, total_charged, unused_cap, allowance_updated, registry_updated |
 | `paused` | subscription_id, subscriber | ledger |
 | `resumed` | subscription_id, subscriber | next_charge_ledger |
+| `allowance_refreshed` | subscriber, token | amount |
+| `plan_associated` | subscription_id, subscriber | plan_id |
+| `merchant_ended` | subscription_id, merchant | ledger, total_charged |
+| `cap_lowered` | subscription_id, subscriber | old_cap, new_cap |
 
-A rejected call emits nothing.
+A rejected call emits nothing. Every state-change event (`paused`,
+`cancelled`, `merchant_ended`) carries the ledger it took effect in as its
+first data field, named `ledger`; schedule points such as
+`next_charge_ledger` or `expires_at` keep their own names. See
+[events.md](events.md) for the full field-by-field reference.
 
 ## Errors
 

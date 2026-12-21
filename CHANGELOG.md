@@ -19,6 +19,13 @@ discriminants are append-only and never renumbered.
 - Maintainers tag with: `git tag -a v0.2.0 -m "Interface 0.2.0" && git push origin v0.2.0`
 
 ### Changed
+- **Event data change:** the `cancelled` and `merchant_ended` events now carry
+  a `ledger` (`u32`) data field, first in their data arrays, recording the
+  ledger the state change took effect in — the same field, type and position
+  the `paused` event already had. All three state-change events now follow one
+  convention, so consumers no longer mix event metadata and event data.
+  Indexers reading those data arrays must shift their field offsets by one;
+  topic decoding is unchanged. See [docs/events.md](docs/events.md).
 - **ABI break:** `subscribe` now takes a required `trial_ledgers: u32`
   argument. Callers compiled against the old signature (testnet scripts, CLI
   examples) must be rebuilt or they fail with a decode error.

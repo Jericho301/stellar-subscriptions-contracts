@@ -23,7 +23,6 @@ pub struct Subscribed {
     pub plan_id: u64,
     /// Number of ledgers in the trial period granted at subscription time.
     pub trial_ledgers: u32,
-    /// Ledger at which the subscription expires.
     /// Ledger after which the subscription can no longer be charged.
     pub expires_at: u32,
 }
@@ -52,6 +51,8 @@ pub struct Cancelled {
     pub subscription_id: u64,
     #[topic]
     pub subscriber: Address,
+    /// Ledger sequence at which the cancellation took effect.
+    pub ledger: u32,
     pub total_charged: i128,
     /// Cap that was authorized but never charged.
     pub unused_cap: i128,
@@ -71,6 +72,7 @@ pub struct Paused {
     pub subscription_id: u64,
     #[topic]
     pub subscriber: Address,
+    /// Ledger sequence at which the pause took effect.
     pub ledger: u32,
 }
 
@@ -116,6 +118,8 @@ pub struct MerchantEnded {
     pub subscription_id: u64,
     #[topic]
     pub merchant: Address,
+    /// Ledger sequence at which the subscription ended.
+    pub ledger: u32,
     pub total_charged: i128,
 }
 
