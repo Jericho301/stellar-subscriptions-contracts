@@ -57,5 +57,6 @@
   {"contract": "registry", "code": 10, "name": "AlreadyFinal", "description": "The subscription is in a final status."},
   {"contract": "registry", "code": 11, "name": "Overflow", "description": "Checked arithmetic overflowed."},
   {"contract": "registry", "code": 12, "name": "PlanAlreadyRegistered", "description": "The plan is already registered."},
-  {"contract": "registry", "code": 13, "name": "PageSizeTooLarge", "description": "The requested page size is too large."}
+  {"contract": "registry", "code": 13, "name": "PageSizeTooLarge", "description": "Superseded by InvalidPageLimit; kept only so existing error codes stay append-only."},
+  {"contract": "registry", "code": 14, "name": "InvalidPageLimit", "description": "limit must be between 1 and MAX_PAGE_SIZE."}
 ]
