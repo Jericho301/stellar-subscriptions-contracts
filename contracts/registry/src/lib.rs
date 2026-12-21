@@ -167,8 +167,12 @@ impl RegistryContract {
     /// subscription contract may call this.
     ///
     /// Mirrors the subscription contract's own rules so the index cannot
-    /// drift into an impossible state: `total_charged` never decreases and a
-    /// Cancelled or Exhausted subscription never changes again.
+    /// drift into an impossible state: `total_charged` never decreases, a
+    /// Cancelled or Exhausted subscription never changes again, and a
+    /// MerchantEnded subscription may move exactly once more, to Cancelled.
+    /// The subscription contract lets a subscriber cancel a merchant-ended
+    /// subscription (so they can trigger the allowance clean-up), and the
+    /// registry must record that final status rather than refuse it and drift.
     pub fn update_subscription(
         env: Env,
         subscription_id: u64,
@@ -182,7 +186,13 @@ impl RegistryContract {
             return Err(Error::InvalidStatus);
         }
         let mut record = storage::read_record(&env, subscription_id)?;
-        if types::is_final(record.status) {
+        // Cancelled and Exhausted are terminal here too. MerchantEnded is
+        // terminal in the subscription contract's charging rules, but its
+        // subscriber may still cancel it afterwards; the registry accepts
+        // exactly that transition and nothing else out of status 4.
+        if types::is_final(record.status)
+            && !(record.status == STATUS_MERCHANT_ENDED && status == STATUS_CANCELLED)
+        {
             return Err(Error::AlreadyFinal);
         }
         if total_charged < record.total_charged {

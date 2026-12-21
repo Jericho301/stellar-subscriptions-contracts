@@ -176,8 +176,8 @@ error. Quick-reference table:
 | 29 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
 | 30 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
 | 31 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
-| 32 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
-| 32 | `DuplicateSubscriptionId` | `batch_charge` received the same `subscription_id` more than once. |
+| 33 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
+| 35 | `DuplicateSubscriptionId` | `batch_charge` received the same `subscription_id` more than once. |
 
 ---
 
@@ -237,7 +237,7 @@ The token refused the pull. Most common causes:
 No state changed; the subscription is still `Active` and the charge can be
 retried once the root cause is fixed.
 
-### "Error(Contract, #32) — DuplicateSubscriptionId"
+### "Error(Contract, #35) — DuplicateSubscriptionId"
 
 `batch_charge` was given a list of subscription ids containing the same id
 more than once. The batch is validated up front, so the call is rejected

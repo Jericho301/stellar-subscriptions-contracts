@@ -46,6 +46,18 @@ discriminants are append-only and never renumbered.
   active, paused and cancelled subscriptions are returned. See
   [docs/subscription.md](docs/subscription.md).
 
+### Fixed
+- Registry no longer refuses the report a subscriber's `cancel` of a
+  merchant-ended subscription sends: `update_subscription` accepts the single
+  MerchantEnded (4) to Cancelled (2) transition, so the registry mirrors the
+  subscription contract's final status instead of returning `AlreadyFinal`
+  and leaving the two contracts disagreeing forever (`cancelled` events now
+  carry `registry_updated: true` on that path). See
+  [docs/registry.md](docs/registry.md). (#391)
+- Subscription contract library builds again: `helpers.rs` duplicated private
+  helpers that `lib.rs` also defines, four appended error variants shared
+  discriminant 32, and `events.rs` lacked a `String` import.
+
 ### Added
 - `subscribe_simple`: convenience overload of `subscribe` with no trial
   period, for backward-compatible callers.

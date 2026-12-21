@@ -365,31 +365,70 @@ fn merchant_ended_is_an_accepted_status() {
 }
 
 #[test]
-fn merchant_ended_subscriptions_never_change_again() {
+fn merchant_ended_subscriptions_change_only_to_cancelled() {
     let s = Setup::new();
     s.register(1);
     s.client
         .update_subscription(&1, &100, &STATUS_MERCHANT_ENDED);
+
+    // The subscription contract lets a merchant-ended subscription be
+    // cancelled later by its subscriber; the registry must accept that
+    // report instead of refusing it and drifting out of sync.
+    s.client
+        .update_subscription(&1, &100, &STATUS_CANCELLED);
+    let record = s.client.get_subscription_record(&1);
+    assert_eq!(record.status, STATUS_CANCELLED);
+    assert_eq!(record.total_charged, 100);
+
+    // The id moved from the status-4 index to the queryable status-2 one.
+    assert_eq!(
+        ids(s
+            .client
+            .get_sub_records_by_status(&STATUS_CANCELLED, &0, &10)),
+        std::vec![1]
+    );
+
+    // Active/Paused stays reachable from MerchantEnded, and everything but
+    // the 4 -> 2 transition out of status 4 stays refused.
     expect_err(
         s.client.try_update_subscription(&1, &500, &STATUS_ACTIVE),
         Error::AlreadyFinal,
     );
-    assert_eq!(s.client.get_subscription_record(&1).total_charged, 100);
-    assert_eq!(
-        s.client.get_subscription_record(&1).status,
-        STATUS_MERCHANT_ENDED
-    );
-
     expect_err(
-        s.client.try_update_subscription(&1, &100, &STATUS_ACTIVE),
+        s.client.try_update_subscription(&1, &100, &STATUS_MERCHANT_ENDED),
         Error::AlreadyFinal,
     );
+    // Cancelled is terminal too, so the id cannot go anywhere from here.
     expect_err(
-        s.client
-            .try_update_subscription(&1, &500, &STATUS_MERCHANT_ENDED),
+        s.client.try_update_subscription(&1, &500, &STATUS_CANCELLED),
         Error::AlreadyFinal,
     );
     assert_eq!(s.stats().total_charged_volume, 100);
+    assert_eq!(s.stats().active_subscriptions, 0);
+}
+
+#[test]
+fn merchant_ended_to_cancelled_never_reactivates_the_counts() {
+    let s = Setup::new();
+    s.register(1);
+    s.register(2);
+    s.client
+        .update_subscription(&1, &100, &STATUS_MERCHANT_ENDED);
+    s.client
+        .update_subscription(&1, &100, &STATUS_CANCELLED);
+
+    let stats = s.stats();
+    assert_eq!(stats.active_subscriptions, 1);
+    assert_eq!(stats.total_subscriptions, 2);
+    assert_eq!(stats.total_charged_volume, 100);
+    assert_eq!(
+        s.client.get_merchant_stats(&s.merchant),
+        MerchantStats {
+            subscriptions: 2,
+            active_subscriptions: 1,
+            total_charged_volume: 100,
+        }
+    );
 }
 
 #[test]

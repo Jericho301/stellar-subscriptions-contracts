@@ -26,7 +26,9 @@ pub enum Error {
     InvalidStatus = 8,
     /// total_charged only ever grows.
     ChargedDecreased = 9,
-    /// A Cancelled or Exhausted subscription cannot change.
+    /// A final subscription cannot change again. The single exception is a
+    /// MerchantEnded record moving to Cancelled, which the subscription
+    /// contract itself may report.
     AlreadyFinal = 10,
     /// Checked arithmetic overflowed.
     Overflow = 11,
