@@ -29,6 +29,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT/target/wasm32v1-none/release"
 OUT_FILE="$ROOT/.deployments/$NETWORK.env"
 
+# Flags for fetching deployed wasm (#115). Kept here so a stellar CLI flag
+# rename is a one-line fix instead of a hunt through verify_wasm below.
+FETCH_ID_FLAG="--id"
+FETCH_NETWORK_FLAG="--network"
+FETCH_OUT_FLAG="--out-file"
+
 # Argument parsing: --verify-only (read-only check of a past deployment) and
 # --yes-mainnet (non-interactive mainnet confirmation) are accepted, alone or
 # together, in any order. Anything else prints usage and exits 2.
@@ -48,6 +54,44 @@ done
 command -v stellar >/dev/null || {
   echo "error: the stellar CLI is required (https://developers.stellar.org/docs/tools/cli)" >&2
   exit 1
+}
+
+# verify_wasm <wasm-name> <contract-id>
+#
+# Fetch the wasm the network actually stored for the freshly deployed contract
+# and compare its sha256 with the locally built wasm (#115). A mismatch means
+# the live contract code is not the code from this checkout, so treat it as a
+# failed deployment. Failures are fatal: never silence them with `|| true`.
+verify_wasm() {
+  local wasm_name="$1" contract_id="$2"
+  local built="$WASM_DIR/$wasm_name.wasm"
+  local temp_file built_hash fetched_hash
+  if [[ ! -f "$built" ]]; then
+    printf 'error: built wasm not found for %s: %s\n' "$wasm_name" "$built" >&2
+    exit 1
+  fi
+  # The fetched wasm is scratch data: keep it outside the repo tree and remove
+  # it on every path, success or failure.
+  temp_file="$(mktemp "${TMPDIR:-/tmp}/subs-fetch-$wasm_name.XXXXXX.wasm")"
+  if ! stellar contract fetch \
+      "$FETCH_ID_FLAG" "$contract_id" \
+      "$FETCH_NETWORK_FLAG" "$NETWORK" \
+      "$FETCH_OUT_FLAG" "$temp_file"; then
+    rm -f "$temp_file"
+    printf 'error: could not fetch the deployed wasm for %s (%s) from %s\n' \
+      "$wasm_name" "$contract_id" "$NETWORK" >&2
+    exit 1
+  fi
+  built_hash="$(sha256sum "$built" | awk '{print $1}')"
+  fetched_hash="$(sha256sum "$temp_file" | awk '{print $1}')"
+  rm -f "$temp_file"
+  if [[ "$built_hash" != "$fetched_hash" ]]; then
+    printf 'error: wasm hash mismatch for %s (%s)\n' "$wasm_name" "$contract_id" >&2
+    printf '    built:    %s\n    on-chain: %s\n' "$built_hash" "$fetched_hash" >&2
+    exit 1
+  fi
+  printf '==> wasm hash match for %s (%s): %s\n' "$wasm_name" "$contract_id" "$built_hash"
+  printf '    built:   %s\n    on-chain: %s\n' "$built_hash" "$fetched_hash"
 }
 
 ensure_identity() {
@@ -166,10 +210,13 @@ echo "==> Building contracts..."
 echo "==> Deploying..."
 PLAN_ID="$(deploy plan)"
 echo "    plan:         $PLAN_ID"
+verify_wasm plan "$PLAN_ID"
 REGISTRY_ID="$(deploy registry)"
 echo "    registry:     $REGISTRY_ID"
+verify_wasm registry "$REGISTRY_ID"
 SUBSCRIPTION_ID="$(deploy subscription)"
 echo "    subscription: $SUBSCRIPTION_ID"
+verify_wasm subscription "$SUBSCRIPTION_ID"
 
 echo "==> Initializing..."
 invoke "$IDENTITY" "$PLAN_ID" initialize --admin "$ADMIN" >/dev/null
