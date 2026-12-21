@@ -271,6 +271,44 @@ jobs:
             echo "::endgroup::"
           done
 
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install shellcheck
+        run: sudo apt-get install -y shellcheck
+
+      - name: Run shellcheck on scripts
+        run: shellcheck scripts/*.sh
+
+  check-links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check Markdown links
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress
+            --timeout 30
+            --exclude "https://github.com/stellar-sub/stellar-subscriptions-web"
+            --exclude "https://github.com/stellar-sub/stellar-subscriptions-api-docs"
+            --exclude "https://github.com/orgs/"
+            **/*.md
+          fail: true
+
+  typos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check spelling with typos
+        uses: crate-ci/typos-action@v1
+        with:
+          config: _typos.toml
+
   # Rejects PRs that change the wasm size budget without a manual approval.
   # A maintainer approves by adding the `size-budget-approved` label; the
   # workflow re-runs on `labeled`/`unlabeled` events. See
