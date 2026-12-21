@@ -120,13 +120,19 @@ and changes nothing (tested).
   deployed on Testnet only.
 
 - **Registry history can archive if the registry goes quiet (#206).**
-  `AllSubscriptions` is a single persistent vec. It is bumped only by
-  `register_subscription`, so if no subscription is registered for 30 days and
-  nothing else touches it, the entry archives. `get_all_subscriptions` then
-  returns an empty vec, and the next registration starts a new vec, losing the
-  prior history from the registry's view. Mitigation: call the permissionless
-  `keep_alive` at least every 20 days (a monitor or cron job). The history
-  itself is not deleted and can be restored; see `docs/ttl-and-archival.md`.
+  The registry's id history lives in chunked persistent entries
+  (`AllChunk(u32)`, at most 128 ids each) plus keyed
+  `StatusMember(status, id)` entries. A chunk is bumped by the registration
+  that appends to it and by any page view that reads it, and a record is
+  bumped whenever it is read or written, so if nothing touches an entry for
+  30 days it archives and the affected pages return fewer ids until it is
+  restored; the next registration appends into a fresh chunk rather than
+  reviving the archived one. Mitigation: call the permissionless
+  `keep_alive` at least every 20 days (a monitor or cron job); it extends the
+  instance storage, the aggregate stats entry, and a 64-chunk window of the
+  registry-wide chunks per call, advancing a cursor until every chunk is
+  covered. The history itself is not deleted and can be restored; see
+  `docs/ttl-and-archival.md`.
 
 ## Experiment: cancel against a budget-exhausting token (result pending)
 

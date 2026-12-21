@@ -531,11 +531,11 @@ fn active_page_limit_boundaries() {
     assert_eq!(ids(s.client.get_active_subscriptions_page(&0, &crate::MAX_PAGE_SIZE)), [1]);
     expect_err(
         s.client.try_get_active_subscriptions_page(&0, &0),
-        Error::PageSizeTooLarge,
+        Error::InvalidPageLimit,
     );
     expect_err(
         s.client.try_get_active_subscriptions_page(&0, &(crate::MAX_PAGE_SIZE + 1)),
-        Error::PageSizeTooLarge,
+        Error::InvalidPageLimit,
     );
 }
 
@@ -643,7 +643,7 @@ fn status_index_pages_by_start_and_limit() {
     assert_eq!(collected, ids(s.client.get_all_subscriptions()));
 }
 
-// ── AllSubscriptions archival ────────────────────────────────────────────────
+// ── Chunked index archival ───────────────────────────────────────────────────
 
 /// Ledgers in one day, matching `storage.rs`.
 const DAY: u32 = 17_280;
@@ -653,29 +653,129 @@ fn advance_days(s: &Setup, days: u32) {
     s.env.ledger().set_sequence_number(now + days * DAY);
 }
 
-fn all_subscriptions_ttl(s: &Setup) -> u32 {
+fn all_chunk_ttl(s: &Setup) -> u32 {
     s.env.as_contract(&s.client.address, || {
         s.env
             .storage()
             .persistent()
-            .get_ttl(&crate::storage::DataKey::AllSubscriptions)
+            .get_ttl(&crate::storage::DataKey::AllChunk(0))
     })
 }
 
 #[test]
-fn keep_alive_extends_the_all_subscriptions_ttl() {
+fn keep_alive_extends_the_first_chunk_ttl() {
     let s = Setup::new();
     s.register(1);
 
     advance_days(&s, 2);
-    let before = all_subscriptions_ttl(&s);
+    let before = all_chunk_ttl(&s);
     s.client.keep_alive();
-    let after = all_subscriptions_ttl(&s);
+    let after = all_chunk_ttl(&s);
 
     assert!(
         after > before,
-        "keep_alive did not extend AllSubscriptions ({before} -> {after})"
+        "keep_alive did not extend AllChunk(0) ({before} -> {after})"
     );
+}
+
+#[test]
+fn chunked_indexes_page_across_chunk_boundaries() {
+    let s = Setup::new();
+    let other = Address::generate(&s.env);
+    let total = u64::from(crate::INDEX_CHUNK) * 2 + 1;
+    let mut expected_all = std::vec::Vec::new();
+    let mut expected_other = std::vec::Vec::new();
+    for id in 1..=total {
+        let belongs_to_other = id == 1 || id % 2 == 0;
+        let merchant = if belongs_to_other {
+            other.clone()
+        } else {
+            s.merchant.clone()
+        };
+        s.client
+            .register_subscription(&id, &s.subscriber, &merchant, &s.token);
+        expected_all.push(id);
+        if belongs_to_other {
+            expected_other.push(id);
+        }
+    }
+
+    assert_eq!(s.stats().total_subscriptions, total);
+    assert_eq!(ids(s.client.get_all_subscriptions()), expected_all);
+
+    // The registry-wide pages walk every chunk boundary in order.
+    let mut walked = std::vec::Vec::new();
+    let mut start = 0u32;
+    while u64::from(start) < total {
+        walked.extend(ids(
+            s.client.get_all_subscriptions_page(&start, &crate::MAX_PAGE_SIZE),
+        ));
+        start += crate::MAX_PAGE_SIZE;
+    }
+    assert_eq!(walked, expected_all);
+
+    // The second merchant crosses its own chunk boundary (129 ids, so its
+    // second chunk holds the last id).
+    let mut merchant_walked = std::vec::Vec::new();
+    let mut merchant_start = 0u32;
+    while merchant_start < expected_other.len() as u32 {
+        let page = s
+            .client
+            .get_sub_records_by_merchant(&other, &merchant_start, &crate::MAX_PAGE_SIZE);
+        merchant_walked.extend(page.iter().map(|record| record.id));
+        merchant_start += crate::MAX_PAGE_SIZE;
+    }
+    assert_eq!(merchant_walked, expected_other);
+
+    // No single storage entry ever holds more than INDEX_CHUNK ids.
+    s.env.as_contract(&s.client.address, || {
+        let mut lens = std::vec::Vec::new();
+        for chunk in 0..3u32 {
+            let entry: Option<soroban_sdk::Vec<u64>> = s
+                .env
+                .storage()
+                .persistent()
+                .get(&crate::storage::DataKey::AllChunk(chunk));
+            let len = match entry {
+                Some(ids) => ids.len(),
+                None => 0,
+            };
+            lens.push(len);
+        }
+        assert_eq!(lens, std::vec![crate::INDEX_CHUNK, crate::INDEX_CHUNK, 1]);
+        assert_eq!(
+            crate::storage::merchant_chunk_count(&s.env, &other),
+            Ok(2)
+        );
+    });
+}
+
+#[test]
+fn active_pages_skip_windows_with_no_active_ids() {
+    let s = Setup::new();
+    for id in 1..=7u64 {
+        s.register(id);
+    }
+    for id in 1..=3u64 {
+        s.client.update_subscription(&id, &0, &STATUS_CANCELLED);
+    }
+
+    // The first window holds only inactive ids, so it returns an empty page;
+    // the caller advances the cursor by the window size, not by the result.
+    assert!(ids(s.client.get_active_subscriptions_page(&0, &3)).is_empty());
+    assert_eq!(
+        ids(s.client.get_active_subscriptions_page(&3, &3)),
+        [4, 5, 6]
+    );
+    assert_eq!(ids(s.client.get_active_subscriptions_page(&6, &3)), [7]);
+
+    let mut walked = std::vec::Vec::new();
+    let mut start = 0u32;
+    while start < 7 {
+        walked.extend(ids(s.client.get_active_subscriptions_page(&start, &3)));
+        start += 3;
+    }
+    assert_eq!(walked, ids(s.client.get_active_subscriptions()));
 }
 
 #[test]
@@ -724,17 +824,69 @@ fn pages_cover_the_whole_index_in_order() {
 }
 
 #[test]
-fn status_index_rejects_unknown_status_and_oversized_pages() {
+fn status_listing_accepts_merchant_ended_and_rejects_unknown_status() {
     let s = Setup::new();
+    s.register(1);
+    s.client.update_subscription(&1, &0, &STATUS_MERCHANT_ENDED);
+    assert_eq!(
+        ids(s.client.get_sub_records_by_status(&STATUS_MERCHANT_ENDED, &0, &10)),
+        std::vec![1]
+    );
     expect_err(
-        s.client.try_get_sub_records_by_status(&4, &0, &10),
+        s.client.try_get_sub_records_by_status(&5, &0, &10),
         Error::InvalidStatus,
     );
     expect_err(
         s.client
             .try_get_sub_records_by_status(&STATUS_ACTIVE, &0, &101),
-        Error::PageSizeTooLarge,
+        Error::InvalidPageLimit,
     );
+    expect_err(
+        s.client
+            .try_get_sub_records_by_status(&STATUS_ACTIVE, &0, &0),
+        Error::InvalidPageLimit,
+    );
+}
+
+#[test]
+fn every_page_view_rejects_zero_and_oversized_limits_the_same_way() {
+    let s = Setup::new();
+    s.register(1);
+    for limit in [0u32, crate::MAX_PAGE_SIZE + 1] {
+        expect_err(
+            s.client.try_get_all_subscriptions_page(&0, &limit),
+            Error::InvalidPageLimit,
+        );
+        expect_err(
+            s.client.try_get_active_subscriptions_page(&0, &limit),
+            Error::InvalidPageLimit,
+        );
+        expect_err(
+            s.client.try_get_sub_records_by_status(&STATUS_ACTIVE, &0, &limit),
+            Error::InvalidPageLimit,
+        );
+        expect_err(
+            s.client.try_get_sub_records_by_merchant(&s.merchant, &0, &limit),
+            Error::InvalidPageLimit,
+        );
+    }
+    // The maximum itself stays accepted by every view.
+    assert_eq!(
+        ids(s.client.get_all_subscriptions_page(&0, &crate::MAX_PAGE_SIZE)),
+        std::vec![1]
+    );
+    assert_eq!(
+        ids(s.client.get_active_subscriptions_page(&0, &crate::MAX_PAGE_SIZE)),
+        std::vec![1]
+    );
+    assert_eq!(
+        ids(s.client.get_sub_records_by_status(&STATUS_ACTIVE, &0, &crate::MAX_PAGE_SIZE)),
+        std::vec![1]
+    );
+    let merchant_page = s
+        .client
+        .get_sub_records_by_merchant(&s.merchant, &0, &crate::MAX_PAGE_SIZE);
+    assert_eq!(merchant_page.len(), 1);
 }
 
 #[test]
@@ -744,7 +896,11 @@ fn page_size_above_the_maximum_is_rejected() {
     expect_err(
         s.client
             .try_get_all_subscriptions_page(&0, &(crate::MAX_PAGE_SIZE + 1)),
-        Error::PageSizeTooLarge,
+        Error::InvalidPageLimit,
+    );
+    expect_err(
+        s.client.try_get_all_subscriptions_page(&0, &0),
+        Error::InvalidPageLimit,
     );
     // The maximum itself is allowed.
     assert_eq!(
