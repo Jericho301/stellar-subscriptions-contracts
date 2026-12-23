@@ -14,7 +14,7 @@ permissions:
   issues: write
 
 env:
-  STELLAR_CLI_VERSION: "22.8.1"
+  STELLAR_CLI_VERSION: "30.1.0"
   KEEPALIVE_LABEL: "keepalive-failure"
   KEEPALIVE_TITLE: "Testnet keepalive failed"
 
@@ -22,7 +22,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
 
       - name: Install system dependencies
         run: |
