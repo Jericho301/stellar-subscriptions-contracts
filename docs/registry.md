@@ -78,21 +78,31 @@ Indexers can follow these events instead of polling `get_stats`.
 | Function | Caller | Notes |
 |---|---|---|
 | `initialize(admin)` | admin | Once. |
-| `set_writers(admin, subscription_contract, plan_contract)` | admin | Once. |
-| `register_plan(plan_id)` | plan contract | Each plan counted once. |
-| `register_subscription(subscription_id, subscriber, merchant, token)` | subscription contract | Starts Active. `token` is stored on the record. |
-| `update_subscription(subscription_id, total_charged, status)` | subscription contract | See rules below. |
+| `version() -> u32` | anyone | Contract version. |
+| `set_writers(admin, subscription_contract, plan_contract)` | admin | Once. Does **not** validate that the addresses are deployed contracts — see "`set_writers` does not validate its addresses" below. |
+| `get_writers() -> Writers` | anyone | |
+| `register_plan(plan_id)` | plan contract | Each plan counted once (`PlanAlreadyRegistered` otherwise). |
+| `register_subscription(subscription_id, subscriber, merchant, token)` | subscription contract | Starts Active (`SubscriptionAlreadyRegistered` if already registered). `token` is stored on the record. |
+| `update_subscription(subscription_id, total_charged, status)` | subscription contract | See "Update rules" below. |
 | `get_stats() -> RegistryStats` | anyone | |
 | `get_merchant_stats(merchant) -> MerchantStats` | anyone | Zero-valued if never indexed. |
-| `get_subscription_record(subscription_id)` | anyone | |
-| `get_all_subscriptions() -> Vec<u64>` | anyone | Oldest first. |
-| `get_all_subscriptions_page(page, limit) -> Result<Vec<u64>, Error>` | anyone | Paginated, oldest first. |
-| `get_sub_records_by_merchant(merchant, start, limit) -> Result<Vec<SubscriptionRecord>, Error>` | anyone | One page of a merchant's records, oldest first. Empty if none or `start` is past the end. |
-| `get_all_subscriptions() -> Vec<u64>` | anyone | **Deprecated.** Oldest first. O(n): reads every id in one call. Prefer the paged form. |
-| `get_all_subscriptions_page(start, limit) -> Result<Vec<u64>, Error>` | anyone | Up to `limit` ids from index `start`, oldest first. `limit` ≤ `MAX_PAGE_SIZE` (100) or `PageSizeTooLarge`. |
-| `get_active_subscriptions() -> Vec<u64>` | anyone | Oldest first. |
-| `get_active_subscriptions_page(page, limit) -> Result<Vec<u64>, Error>` | anyone | Paginated, oldest first. |
-| `get_writers() -> Writers` | anyone | |
+| `get_subscription_record(subscription_id) -> Result<SubscriptionRecord, Error>` | anyone | `SubscriptionNotFound` for an unregistered id. |
+| `get_all_subscriptions() -> Vec<u64>` | anyone | **Deprecated** in favour of `get_all_subscriptions_page` (doc-comment deprecation only; not `#[deprecated]`-attribute enforced). Oldest first. O(n): reads every id in one call. |
+| `get_all_subscriptions_page(start, limit) -> Result<Vec<u64>, Error>` | anyone | Up to `limit` ids from index `start`, oldest first. `limit == 0` **or** `limit > MAX_PAGE_SIZE` (1000) fails with `PageSizeTooLarge`. A `start` past the end returns an empty page. |
+| `get_active_subscriptions() -> Vec<u64>` | anyone | Oldest first. Reads one record per registered subscription; cost grows with the whole index. Prefer `get_active_subscriptions_page`. |
+| `get_active_subscriptions_page(start, limit) -> Result<Vec<u64>, Error>` | anyone | One page of Active ids among positions `start..start+limit` of the full index. `limit == 0` **or** `limit > MAX_PAGE_SIZE` (1000) fails with `PageSizeTooLarge`. |
+| `get_sub_records_by_merchant(merchant, start, limit) -> Result<Vec<SubscriptionRecord>, Error>` | anyone | One page of a merchant's records, oldest first. **Does not validate `limit` at all** — unlike the other three paged views here, there is no `PageSizeTooLarge` (or any other) rejection for `limit == 0` or an oversized `limit`; both simply produce a shorter/empty result via clamping. Empty if the merchant has none, or `start` is past the end. |
+| `get_sub_records_by_status(status, start, limit) -> Result<Vec<u64>, Error>` | anyone | One page of ids whose last reported status is `status` (0 Active, 1 Paused, 2 Cancelled, 3 Exhausted — `InvalidStatus` if `status > 3`; note `4` MerchantEnded is a valid record status elsewhere but is **not** accepted here). `limit > MAX_PAGE_SIZE` fails with `PageSizeTooLarge`, but unlike `get_all_subscriptions_page`/`get_active_subscriptions_page`, **`limit == 0` is not rejected** — it simply returns an empty page. |
+| `keep_alive()` | anyone — permissionless | Extends the TTL of the `AllSubscriptions` history so it cannot archive while the registry is quiet. Only extends storage lifetime; never changes data. |
+
+## Page limits and `limit = 0`, at a glance
+
+| Function | `limit == 0` | `limit > MAX_PAGE_SIZE` |
+|---|---|---|
+| `get_all_subscriptions_page` | `PageSizeTooLarge` | `PageSizeTooLarge` |
+| `get_active_subscriptions_page` | `PageSizeTooLarge` | `PageSizeTooLarge` |
+| `get_sub_records_by_status` | empty page (no error) | `PageSizeTooLarge` |
+| `get_sub_records_by_merchant` | empty page (no error) | not rejected; result is clamped to however many records remain |
 
 ## Update rules
 

@@ -302,7 +302,7 @@ impl PlanContract {
     }
 
     /// Stop accepting new subscriptions to a plan. Requires the signature of
-    /// the merchant who created it. Irreversible; publish a new plan instead.
+    /// the merchant who created it. Reversible via [`Self::reactivate_plan`].
     pub fn deactivate_plan(env: Env, merchant: Address, plan_id: u64) -> Result<(), Error> {
         merchant.require_auth();
         let mut plan = storage::read_plan(&env, plan_id)?;

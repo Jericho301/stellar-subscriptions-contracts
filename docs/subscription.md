@@ -48,21 +48,33 @@ are never renumbered.
 | `initialize(admin)` | admin | Once. |
 | `set_plan_contract(admin, plan_contract)` | admin | Once, before the first subscription. |
 | `set_registry(admin, registry)` | admin | Once, before the first subscription. |
-| `subscribe(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id, trial_ledgers) -> u64` | **subscriber** | Grants consent and approves the token allowance. |
-| `subscribe(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id) -> u64` | **subscriber** | Grants consent and approves the token allowance. |
-| `subscribe_until(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id, expires_at) -> u64` | **subscriber** | As `subscribe`, but the subscription expires at ledger `expires_at`. |
-| `charge(merchant, subscription_id)` | **merchant** | Must be the subscription's merchant. |
-| `cancel(subscriber, subscription_id)` | **subscriber** | Final. Can never be blocked by the token or registry. |
-| `pause(subscriber, subscription_id)` | **subscriber** | |
-| `resume(subscriber, subscription_id)` | **subscriber** | |
-| `merchant_end(merchant, subscription_id)` | **merchant** | Final. Mirrors `cancel`, initiated by the merchant. |
+| `subscribe_simple(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id) -> u64` | **subscriber** | Convenience wrapper around `subscribe` with `trial_ledgers = 0`. Same errors as `subscribe`. |
+| `subscribe(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id, trial_ledgers) -> u64` | **subscriber** | Grants consent and approves the token allowance. Fails with `TooManySubscriptions` if the subscriber already holds `MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN` open subscriptions in `token`. |
+| `subscribe_until(subscriber, merchant, token, amount_per_period, interval_ledgers, total_cap, plan_id, expires_at) -> u64` | **subscriber** | As `subscribe`, but the subscription expires at ledger `expires_at`. Rejects `expires_at <= current ledger` with `InvalidExpiry` before consuming an id. |
+| `charge(merchant, subscription_id)` | **merchant** | Must be the subscription's merchant. See [`charge()` in detail](#charge-in-detail). |
+| `batch_charge(merchant, ids)` | **merchant** (via `charge`, once per id) | Charges every id in order through the full `charge` checks; the first failure aborts the whole call and rolls back every prior charge in the batch. `BatchTooLarge` if `ids.len() > MAX_BATCH`; `DuplicateSubscriptionId` if `ids` repeats an id, checked up front before any charge. |
+| `batch_charge_soft(merchant, ids) -> Vec<Result<(), Error>>` | **merchant** (via `charge`, once per id) | Like `batch_charge`, but charges as many as possible: a failed id's error is recorded at its position in the returned vector instead of aborting the others. A batch that is too large or has a duplicate id returns a single-element vector (`Err(BatchTooLarge)` / `Err(DuplicateSubscriptionId)`) and charges nothing. |
+| `cancel(subscriber, subscription_id)` | **subscriber** | Final. Allowed from Active, Paused or MerchantEnded. Can never be blocked by the token or registry. |
+| `cancel_all(subscriber, token) -> Vec<u64>` | **subscriber** | Cancels every one of the subscriber's non-final subscriptions in `token`; final ones are skipped, not errored. Returns the ids actually cancelled. |
+| `pause(subscriber, subscription_id)` | **subscriber** | Only an Active subscription can be paused (`AlreadyPaused` otherwise). |
+| `resume(subscriber, subscription_id)` | **subscriber** | Only a Paused subscription can be resumed (`NotPaused` otherwise). |
+| `lower_cap(subscriber, subscription_id, new_cap)` | **subscriber** | Only decreases are allowed (`CapNotLowered` otherwise) and never below `total_charged` (`InvalidCap`). Fails on a final subscription. Re-syncs the token allowance and reports to the registry. |
+| `associate_plan(subscriber, subscription_id, plan_id)` | **subscriber** | Retroactively links an ad-hoc subscription (`plan_id == 0`) to an existing plan whose terms already match exactly (`check_plan`). `plan_id == 0` fails with `PlanNotFound`. Bumps the plan's subscriber count on first association. |
+| `merchant_end(merchant, subscription_id)` | **merchant** | Final. Mirrors `cancel`, initiated by the merchant. Allowed from Active or Paused. |
 | `refresh_allowance(subscriber, token) -> i128` | **subscriber** | Re-approves the outstanding cap with a fresh expiry. |
 | `charges_remaining(subscription_id) -> i128`, `next_charge_in(subscription_id) -> u32` | none | Views. Whole periods the cap still allows, and ledgers until a charge may succeed (0 if due now). Both return 0 for final subscriptions (Cancelled, Exhausted, MerchantEnded). |
 | `get_allowance_status(subscriber, token) -> (i128, i128)` | none | View: `(outstanding_cap, current_allowance)`. The allowance expiry is not readable through the token interface. |
-| `get_subscription`, `get_subscription_by_id`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
-| `get_subscription`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry` | none | Views. |
+| `get_subscription(subscription_id)`, `get_subscription_by_id(subscription_id)` | none | Views. `get_subscription_by_id` is an alias of `get_subscription`. |
+| `get_subscription_summary(subscription_id) -> SubscriptionSummary` | none | View. See [`get_subscription_summary`](#get_subscription_summary) below. |
+| `is_chargeable(subscription_id) -> bool`, `remaining_cap(subscription_id) -> i128`, `charge_status(subscription_id) -> ChargeStatus` | none | Views. See [Charge status](#charge-status) for `charge_status`. |
+| `get_by_subscriber(subscriber) -> Vec<Subscription>`, `get_by_merchant(merchant) -> Vec<Subscription>` | none | Views, oldest first. `ListTooLarge` if that party's index holds more than `MAX_LIST_SIZE` (200) subscriptions — see [List size limit](#list-size-limit). |
+| `get_by_subscriber_page(subscriber, offset, limit) -> Vec<Subscription>`, `get_by_merchant_page(merchant, offset, limit) -> Vec<Subscription>` | none | Paginated variants of the above. See [Pagination](#pagination). |
+| `count_open_by_token(subscriber, token) -> u32` | none | View. Count of the subscriber's non-final subscriptions in `token` — the same count `subscribe`'s `TooManySubscriptions` check is against. |
+| `get_subscription_count() -> u64` | none | View. Total number of subscriptions ever created (final or not). |
+| `count_by_subscriber(subscriber) -> u32`, `count_by_merchant(merchant) -> u32` | none | Views. Counts without loading the full `Subscription` list. |
 | `due_for_merchant(merchant, start, limit) -> (Vec<u64>, Option<u32>)` | none | View. Ids of the merchant's subscriptions that `is_chargeable` reports due, scanning at most `MAX_SCAN` index entries per call; resume from the returned position until it is `None`. `limit` is clamped to `MAX_PAGE_LIMIT`. |
-| `get_subscription_by_id`, `get_subscription_summary`, `is_chargeable`, `remaining_cap`, `get_by_subscriber`, `get_by_merchant`, `get_plan_contract`, `get_registry`, `get_admin` | none | Views. |
+| `get_by_plan(plan_id) -> Vec<Subscription>`, `get_by_plan_page(plan_id, offset, limit) -> Vec<Subscription>`, `count_by_plan(plan_id) -> u32` | none | Views over the `ByPlan` index — see [Plans](#plans). `get_by_plan_page`'s `limit` is capped at `MAX_PAGE_SIZE`. |
+| `get_plan_contract() -> Option<Address>`, `get_registry() -> Option<Address>`, `get_admin() -> Address` | none | Views. |
 
 ### `get_subscription_summary`
 
@@ -201,15 +213,11 @@ now, without changing state:
 | `MerchantEnded` | The merchant has ended the subscription (`SubscriptionMerchantEnded`). |
 
 The statuses are checked in the same order as `charge()`, so the reported
-status always matches the error a `charge` call would return.
-Every subscription carries an `expires_at: u32` ledger. `subscribe` sets it to
-the maximum (`u32::MAX`), i.e. no expiry; `subscribe_until` takes it as an
-argument and rejects `expires_at <= current ledger` with `InvalidExpiry`.
-
-Once `now >= expires_at`, `charge` returns `SubscriptionExpired` and no state
-changes. Expiry is a liveness bound only: it never moves funds, never changes
-the status, and `cancel` is never blocked by it. A subscription that expires
-with cap left simply stops being chargeable.
+status always matches the error a `charge` call would return. `subscribe` and
+`subscribe_simple` set `expires_at` to `0` (no expiry); `subscribe_until`
+takes it as an argument and rejects `expires_at <= current ledger` with
+`InvalidExpiry`. See [Expiry](#expiry) above for the exact boundary and how
+it interacts with trials.
 
 ## Pause and resume
 
@@ -296,11 +304,13 @@ succeeds and reports the outcome in the event's `registry_updated` flag.
 | Event | Topics | Data |
 |---|---|---|
 | `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, trial_ledgers, expires_at |
-| `subscribed` | subscription_id, subscriber, merchant | token, amount_per_period, interval_ledgers, total_cap, plan_id, expires_at |
 | `charged` | subscription_id, merchant | token, amount, total_charged, next_charge_ledger, exhausted |
 | `cancelled` | subscription_id, subscriber | total_charged, unused_cap, allowance_updated, registry_updated |
 | `paused` | subscription_id, subscriber | ledger |
 | `resumed` | subscription_id, subscriber | next_charge_ledger |
+| `cap_lowered` | subscription_id, subscriber | old_cap, new_cap |
+| `plan_associated` | subscription_id, subscriber | plan_id |
+| `allowance_refreshed` | subscriber, token | amount |
 
 A rejected call emits nothing.
 
@@ -339,11 +349,12 @@ A rejected call emits nothing.
 | 29 | `ListTooLarge` | A list view would return more than `MAX_LIST_SIZE` entries. |
 | 30 | `SubscriptionExpired` | `now > expires_at`. No state changed. |
 | 31 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
-| 27 | `SubscriptionExpired` | `now >= expires_at`. No state changed. |
-| 28 | `InvalidExpiry` | `expires_at <= current ledger` in `subscribe_until`. |
-| 29 | `PageSizeTooLarge` | `limit > MAX_PAGE_SIZE` in a page view. |
+| 32 | `CapNotLowered` | `lower_cap` was given a cap that is not strictly below the current one. |
+| 33 | `TooManySubscriptions` | **CAP** — the subscriber already holds `MAX_OPEN_SUBSCRIPTIONS_PER_TOKEN` open subscriptions in this token. |
+| 34 | `PageTooLarge` | `limit > MAX_PAGE_SIZE` in a page view. |
+| 35 | `DuplicateSubscriptionId` | `batch_charge` / `batch_charge_soft` received the same `subscription_id` more than once. |
 
-Codes are append-only.
+Codes are append-only. (Codes 32–35 were previously assigned to all four of these variants at once — a duplicate-discriminant bug in `errors.rs`, fixed alongside this doc; no test compared by numeric code, only by variant, so the fix changes no observable behavior.)
 
 ## Trust assumptions and limits
 
@@ -372,12 +383,6 @@ fetching data. A non-zero `limit` returns at most that many entries, starting
 at `offset`.
 
 Every page view enforces `MAX_PAGE_SIZE` (100): a `limit` larger than
-`MAX_PAGE_SIZE` is rejected with `Error::PageSizeTooLarge` rather than being
+`MAX_PAGE_SIZE` is rejected with `Error::PageTooLarge` rather than being
 clamped, so a caller can never request more entries than a transaction can
 read.
-- `get_by_subscriber` / `get_by_merchant` / `get_by_plan` and the allowance
-  recomputation iterate over every subscription that party or plan has ever
-  had. Parties or plans with very large numbers of subscriptions should be
-  served by an off-chain indexer reading the events, or by the page views
-  (`get_by_subscriber_page`, `get_by_merchant_page`, `get_by_plan_page`),
-  which are bounded by `MAX_PAGE_SIZE`.
