@@ -550,6 +550,7 @@ impl SubscriptionContract {
         Cancelled {
             subscription_id,
             subscriber: sub.subscriber,
+            ledger: env.ledger().sequence(),
             total_charged: sub.total_charged,
             // Reporting only. total_charged <= total_cap always holds, and
             // saturating keeps this line from ever blocking a cancel.
@@ -769,6 +770,7 @@ impl SubscriptionContract {
         MerchantEnded {
             subscription_id,
             merchant: sub.merchant,
+            ledger: env.ledger().sequence(),
             total_charged: sub.total_charged,
         }
         .publish(&env);
@@ -1222,3 +1224,6 @@ impl SubscriptionContract {
 
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod errors_json_test;

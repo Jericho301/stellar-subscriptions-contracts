@@ -15,12 +15,34 @@ fn merchant_end_emits_merchant_ended_with_correct_fields() {
     let total_charged = s.client.get_subscription(&id).total_charged;
     assert_eq!(total_charged, AMOUNT);
 
+    let ledger = s.ledger();
     s.client.merchant_end(&s.merchant, &id);
 
     let expected = MerchantEnded {
         subscription_id: id,
         merchant: s.merchant.clone(),
+        ledger,
         total_charged,
+    };
+    assert_eq!(
+        s.env.events().all().filter_by_contract(&s.client.address),
+        [expected.to_xdr(&s.env, &s.client.address)]
+    );
+}
+
+#[test]
+fn merchant_ended_event_ledger_matches_the_ledger_advanced_before_ending() {
+    let s = Setup::new();
+    let id = s.subscribe();
+    s.advance(9);
+    let captured = s.ledger();
+    s.client.merchant_end(&s.merchant, &id);
+
+    let expected = MerchantEnded {
+        subscription_id: id,
+        merchant: s.merchant.clone(),
+        ledger: captured,
+        total_charged: 0,
     };
     assert_eq!(
         s.env.events().all().filter_by_contract(&s.client.address),
