@@ -17,7 +17,7 @@ jobs:
       contents: write   # needed to create the GitHub release and upload assets
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Installs exactly the channel, targets and components pinned in
       # rust-toolchain.toml, so release builds use the same toolchain
@@ -33,6 +33,12 @@ jobs:
             ~/.cargo/git
             target
           key: ${{ runner.os }}-release-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
 
       # Build optimised wasm artefacts the same way CI does (no Stellar CLI
       # required). The resulting files are identical to `stellar contract build`
