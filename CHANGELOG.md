@@ -5,6 +5,21 @@ discriminants are append-only and never renumbered.
 
 ## Unreleased
 
+### CI / tooling
+- Added `rust-version = "1.91.0"` to every crate's `Cargo.toml` and to the
+  workspace root. This is the floor set by `soroban-sdk 27.0.6`. Update it
+  whenever the dependency raises its own floor. Closes #117.
+- Added an `msrv` CI job in `.github/workflows/ci.yml` that installs Rust
+  1.91.0 and runs `cargo check --workspace --all-targets` on that toolchain,
+  alongside the existing stable job. Closes #117.
+- `scripts/verify-testnet.sh`: added `--json` flag (emits a JSON array of
+  per-check result objects to stdout; human text goes to stderr) and
+  `--cleanup` flag (cancels every subscription opened by the run that is not
+  already in a final state). Closes #120.
+- `testnet-keepalive.yml`: the weekly keepalive now passes `--json --cleanup`
+  to `verify-testnet.sh`, uploads the JSON output as an artifact, and writes
+  a formatted summary to the GitHub Actions step summary. Closes #120, #331.
+
 ### Interface summary (0.2.0)
 - Subscription entry points added since 0.1.0: `subscribe_simple`,
   `subscribe_until`, `batch_charge_soft`, `charge_status`, `is_chargeable`,

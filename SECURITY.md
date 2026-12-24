@@ -49,14 +49,47 @@ entry points, mitigations and their test evidence.
 
 | Actor | Can | Cannot |
 |---|---|---|
-| Subscriber | subscribe, pause, resume, cancel, refresh their allowance | be charged more than their cap, or after cancelling |
-| Merchant | charge their own subscriptions, within the interval and cap | charge anyone else's, cancel for a subscriber, charge after cancel |
-| Admin | link the plan and registry contracts, once, before first use | touch any subscription, change a link once set, charge, cancel, pause |
-| Anyone | read state | write anything |
+| Subscriber | subscribe (`subscribe` / `subscribe_simple` / `subscribe_until`), pause, resume, cancel (`cancel` / `cancel_all`), lower their own cap (`lower_cap`), link an ad-hoc subscription to a plan (`associate_plan`), refresh their allowance | be charged more than their cap, or after cancelling |
+| Merchant | charge their own subscriptions (`charge` / `batch_charge` / `batch_charge_soft`), end one of their subscriptions early (`merchant_end`), create/deactivate/reactivate their own plans, update their own plan's description | charge anyone else's, cancel for a subscriber, charge after cancel, touch another merchant's plan |
+| Admin (subscription contract) | link the plan contract and the registry, once each, before the first subscription | touch any subscription, change a link once set, charge, cancel, pause |
+| Admin (plan contract) | initialize, set the linked registry | touch another merchant's plan |
+| Admin (registry contract) | initialize, set the subscription/plan contracts as writers, once | write a subscription or plan record directly — only the linked subscription/plan contracts can |
+| Linked subscription contract (via the registry) | register and update subscription records in the registry | mark a plan |
+| Linked plan contract (via the registry) | register plans in the registry | mark a subscription |
+| Anyone | read state; call `registry.keep_alive()` (bumps TTL only, writes no data, intentionally permissionless) | write anything requiring a specific actor's signature |
 
 A subscriber can also stop charges without cancelling by lowering their token
 allowance directly on the token. The charge then fails with `TransferFailed`
 and changes nothing (tested).
+
+### Open authorization question: `plan.increment_subscriber_count`
+
+`PlanContract::increment_subscriber_count` (`contracts/plan/src/lib.rs`)
+writes to a plan's `subscriber_count` and has **no authorization check at
+all** — not `require_auth` on any address, and no check that the caller is
+the linked subscription contract. Every other cross-contract write in this
+system is gated: `registry.register_plan` / `register_subscription` /
+`update_subscription` all call `require_auth()` on the specific linked
+writer contract address stored at `set_writers` time, so only that contract
+can call them. `increment_subscriber_count` has no equivalent gate, even
+though its own doc comment says "Called by the subscription contract when a
+subscription is created against the plan" — implying it was intended to be
+restricted the same way. As written, **any address can call this directly
+and inflate any plan's `subscriber_count` arbitrarily**, with no funds at
+risk but with a real integrity impact on a value merchants and integrators
+read via `get_plan_subscriber_count` for real business decisions (capacity
+planning, display, etc.).
+
+This looks like a genuine gap rather than an intentional permissionless
+design (unlike `keep_alive` above, which is deliberately open because it
+only extends TTL and never changes data) — `increment_subscriber_count`
+does change real data. This was found while writing this table, not
+reported through the private channel below, since documenting the real
+current state of every entry point's authorization is exactly what this
+section is for; a maintainer with push access should judge whether this
+warrants the private disclosure process this document describes for
+security problems, or a normal public fix, given it costs no funds and only
+affects an informational counter.
 
 ## What is trusted
 
