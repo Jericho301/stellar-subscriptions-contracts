@@ -8,6 +8,11 @@
 #   NETWORK=testnet IDENTITY=subs-deployer ./scripts/deploy.sh
 #   DEMO=1 ./scripts/deploy.sh      # also run a live plan -> subscribe -> charge
 #   NETWORK=testnet ./scripts/deploy.sh --verify-only
+#   NETWORK=mainnet IDENTITY=... ./scripts/deploy.sh --yes-mainnet
+#
+# Deploying to mainnet spends real funds and creates live contracts, so the
+# mainnet path asks for an explicit confirmation: pass --yes-mainnet, or answer
+# the interactive prompt by typing the network name exactly.
 #
 # Requirements: the stellar CLI, jq (when deploying), and, for Testnet,
 # internet access to fund new identities through friendbot.
@@ -24,17 +29,69 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WASM_DIR="$ROOT/target/wasm32v1-none/release"
 OUT_FILE="$ROOT/.deployments/$NETWORK.env"
 
-case "$#:${1:-}" in
-  0:|1:--verify-only) ;;
-  *)
-    echo "Usage: $0 [--verify-only]" >&2
-    exit 2
-    ;;
-esac
+# Flags for fetching deployed wasm (#115). Kept here so a stellar CLI flag
+# rename is a one-line fix instead of a hunt through verify_wasm below.
+FETCH_ID_FLAG="--id"
+FETCH_NETWORK_FLAG="--network"
+FETCH_OUT_FLAG="--out-file"
+
+# Argument parsing: --verify-only (read-only check of a past deployment) and
+# --yes-mainnet (non-interactive mainnet confirmation) are accepted, alone or
+# together, in any order. Anything else prints usage and exits 2.
+VERIFY_ONLY=0
+YES_MAINNET=0
+for arg in "$@"; do
+  case "$arg" in
+    --verify-only) VERIFY_ONLY=1 ;;
+    --yes-mainnet) YES_MAINNET=1 ;;
+    *)
+      echo "Usage: $0 [--verify-only] [--yes-mainnet]" >&2
+      exit 2
+      ;;
+  esac
+done
 
 command -v stellar >/dev/null || {
   echo "error: the stellar CLI is required (https://developers.stellar.org/docs/tools/cli)" >&2
   exit 1
+}
+
+# verify_wasm <wasm-name> <contract-id>
+#
+# Fetch the wasm the network actually stored for the freshly deployed contract
+# and compare its sha256 with the locally built wasm (#115). A mismatch means
+# the live contract code is not the code from this checkout, so treat it as a
+# failed deployment. Failures are fatal: never silence them with `|| true`.
+verify_wasm() {
+  local wasm_name="$1" contract_id="$2"
+  local built="$WASM_DIR/$wasm_name.wasm"
+  local temp_file built_hash fetched_hash
+  if [[ ! -f "$built" ]]; then
+    printf 'error: built wasm not found for %s: %s\n' "$wasm_name" "$built" >&2
+    exit 1
+  fi
+  # The fetched wasm is scratch data: keep it outside the repo tree and remove
+  # it on every path, success or failure.
+  temp_file="$(mktemp "${TMPDIR:-/tmp}/subs-fetch-$wasm_name.XXXXXX.wasm")"
+  if ! stellar contract fetch \
+      "$FETCH_ID_FLAG" "$contract_id" \
+      "$FETCH_NETWORK_FLAG" "$NETWORK" \
+      "$FETCH_OUT_FLAG" "$temp_file"; then
+    rm -f "$temp_file"
+    printf 'error: could not fetch the deployed wasm for %s (%s) from %s\n' \
+      "$wasm_name" "$contract_id" "$NETWORK" >&2
+    exit 1
+  fi
+  built_hash="$(sha256sum "$built" | awk '{print $1}')"
+  fetched_hash="$(sha256sum "$temp_file" | awk '{print $1}')"
+  rm -f "$temp_file"
+  if [[ "$built_hash" != "$fetched_hash" ]]; then
+    printf 'error: wasm hash mismatch for %s (%s)\n' "$wasm_name" "$contract_id" >&2
+    printf '    built:    %s\n    on-chain: %s\n' "$built_hash" "$fetched_hash" >&2
+    exit 1
+  fi
+  printf '==> wasm hash match for %s (%s): %s\n' "$wasm_name" "$contract_id" "$built_hash"
+  printf '    built:   %s\n    on-chain: %s\n' "$built_hash" "$fetched_hash"
 }
 
 ensure_identity() {
@@ -72,7 +129,7 @@ read_link() {
     --network "$NETWORK" --send=no --no-cache -- "$2"
 }
 
-if [[ "${1:-}" == "--verify-only" ]]; then
+if [[ "$VERIFY_ONLY" -eq 1 ]]; then
   if [[ ! -f "$OUT_FILE" ]]; then
     echo "error: deployment file not found: $OUT_FILE" >&2
     exit 1
@@ -105,9 +162,46 @@ require_link() {
   fi
 }
 
+# Mainnet guard (#114): deploying to mainnet spends real funds and creates
+# live contracts, so nothing may be built, funded or deployed until the caller
+# confirms. Testnet and any other network value keep their existing
+# behaviour, and --verify-only (read-only) exits above, untouched.
+ADMIN=""
+if [[ "$NETWORK" == "mainnet" ]]; then
+  echo "==> MAINNET deployment requested; paying identity: $IDENTITY" >&2
+  if [[ "$YES_MAINNET" -eq 0 ]]; then
+    printf 'Type the network name exactly ("mainnet") to confirm: ' >&2
+    if ! read -r confirmation; then
+      echo "error: no mainnet confirmation (stdin closed)" >&2
+      mainnet_abort=1
+    elif [[ "$confirmation" != "mainnet" ]]; then
+      echo "error: mainnet confirmation missing or wrong text" >&2
+      mainnet_abort=1
+    fi
+    if [[ "${mainnet_abort:-0}" -eq 1 ]]; then
+      echo "       Deploying to mainnet spends real funds and creates live contracts." >&2
+      echo "       Confirm by re-running with --yes-mainnet, or type 'mainnet' at the prompt." >&2
+      exit 1
+    fi
+  fi
+  # Confirmation succeeded (flag or prompt). Print the account that will pay
+  # by resolving the address only now: resolving is read-only, but identity
+  # generation/funding stays with ensure_identity below, after this guard.
+  if ADMIN="$(stellar keys address "$IDENTITY" 2>/dev/null)"; then
+    echo "==> Paying address: $ADMIN" >&2
+  else
+    echo "==> Identity '$IDENTITY' has no local key yet; it will be created before deploying" >&2
+    ADMIN=""
+  fi
+fi
+
 echo "==> Network:  $NETWORK"
 echo "==> Identity: $IDENTITY"
-ADMIN="$(ensure_identity "$IDENTITY")"
+if [[ -z "$ADMIN" ]]; then
+  # Single resolution for the rest of the script: generate/fund only when the
+  # address is not known yet (always, except mainnet after the guard above).
+  ADMIN="$(ensure_identity "$IDENTITY")"
+fi
 echo "==> Admin:    $ADMIN"
 
 echo "==> Building contracts..."
@@ -116,10 +210,13 @@ echo "==> Building contracts..."
 echo "==> Deploying..."
 PLAN_ID="$(deploy plan)"
 echo "    plan:         $PLAN_ID"
+verify_wasm plan "$PLAN_ID"
 REGISTRY_ID="$(deploy registry)"
 echo "    registry:     $REGISTRY_ID"
+verify_wasm registry "$REGISTRY_ID"
 SUBSCRIPTION_ID="$(deploy subscription)"
 echo "    subscription: $SUBSCRIPTION_ID"
+verify_wasm subscription "$SUBSCRIPTION_ID"
 
 echo "==> Initializing..."
 invoke "$IDENTITY" "$PLAN_ID" initialize --admin "$ADMIN" >/dev/null
