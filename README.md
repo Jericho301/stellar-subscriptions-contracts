@@ -133,8 +133,12 @@ docs/             per-contract reference
   registry.md      registry contract reference
   errors.md        how to read a failed transaction and map it to an error code
 scripts/deploy.sh deploy, initialize and link all three
+scripts/gen-bindings.sh generate TypeScript bindings from built wasm
 DEPLOYMENTS.md    live contract ids
 ```
+
+See [docs/bindings.md](docs/bindings.md) for how `scripts/gen-bindings.sh`
+regenerates TypeScript bindings and how the web repository consumes them.
 
 ## Deployments
 
@@ -180,7 +184,7 @@ original admin. No code change is needed.
 See [CONTRIBUTING.md](CONTRIBUTING.md), in particular the section on adding
 features without weakening the invariants.
 
-## Handsoff notes
+## Handoff notes
 
 <!-- handsoff-issue-238 -->
 - #238: Test: initialize called twice on registry and plan contracts returns AlreadyInitialized

@@ -4,7 +4,7 @@
 //! Each event's first topic is its snake_case name (`subscribed`, `charged`,
 //! ...), followed by the subscription id and the party that acted.
 
-use soroban_sdk::{contractevent, Address, String};
+use soroban_sdk::{contractevent, Address};
 
 /// A subscriber granted a new authorization.
 #[contractevent]
@@ -119,6 +119,18 @@ pub struct MerchantEnded {
     pub total_charged: i128,
 }
 
+/// A subscriber lowered a subscription's total cap.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CapLowered {
+    #[topic]
+    pub subscription_id: u64,
+    #[topic]
+    pub subscriber: Address,
+    pub old_cap: i128,
+    pub new_cap: i128,
+}
+
 /// A plan's description was set or updated.
 ///
 /// Mirrors the plan contract's event so indexers can decode it from either
@@ -132,3 +144,4 @@ pub struct PlanDescriptionUpdated {
     pub merchant: Address,
     pub description: Option<String>,
 }
+

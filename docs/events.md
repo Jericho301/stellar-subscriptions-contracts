@@ -276,39 +276,6 @@ plan.
 
 ---
 
-### `plan_description_updated`
-
-Emitted when a plan description is set or updated on the subscription contract's
-mirrored-plan event surface.
-
-| Position | Kind | Type | Value |
-|---|---|---|---|
-| topic 0 | event name | `Symbol` | `"plan_description_updated"` |
-| topic 1 | plan_id | `u64` | id of the updated plan |
-| topic 2 | merchant | `Address` | merchant who owns the plan |
-| data 0 | description | `Option<String>` | new description, or `null` if cleared |
-
-**When emitted:** when this mirrored plan-description event is published by the
-subscription contract.
-
-**Decoded example:**
-
-```json
-{
-  "type": "contract",
-  "ledger": 4694203,
-  "contractId": "CAW5H4BH5VXWR23DFUVMY45TL7JSMTDZTH3E7LMMXW5LZ7FMDL33KXMM",
-  "topics": [
-    "plan_description_updated",
-    1,
-    "GCLAL5UFF47MT7JMJHSS4BWXMMKJSTGYE62HJ5X77N45UKLF7BIDKKTU"
-  ],
-  "data": ["Updated hourly demo plan"]
-}
-```
-
----
-
 ### `allowance_refreshed`
 
 Emitted when a subscriber re-approves the contract's spending allowance with

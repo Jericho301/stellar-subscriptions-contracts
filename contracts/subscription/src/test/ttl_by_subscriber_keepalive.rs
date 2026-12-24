@@ -1,9 +1,12 @@
 //! `cancel` keeps the subscriber's `BySubscriber` index alive, and the
 //! allowance it recomputes still covers the subscriber's other subscriptions.
 
+extern crate std;
+
 use super::setup::{Setup, CAP};
 use crate::storage::DataKey;
 use common::DAY_IN_LEDGERS as DAY;
+use soroban_sdk::testutils::Ttl as _;
 
 fn index_ttl(s: &Setup) -> u32 {
     s.env.as_contract(&s.client.address, || {

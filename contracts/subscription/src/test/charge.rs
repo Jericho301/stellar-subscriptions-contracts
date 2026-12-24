@@ -9,11 +9,7 @@ use soroban_sdk::{
     contract, contractimpl, symbol_short, testutils::Address as _, token, Address, Env, String,
 };
 
-use crate::{
-    contract::{SubscriptionContract, SubscriptionContractClient},
-    error::ContractError,
-    types::{Interval, SubscriptionStatus},
-};
+use crate::{Error, SubStatus, SubscriptionContract, SubscriptionContractClient};
 
 /// Minimal merchant contract used to exercise contract-account merchants.
 /// It forwards `charge` calls to the subscription contract so we can verify
@@ -92,7 +88,7 @@ fn charge_by_contract_merchant_succeeds() {
     assert_eq!(charged, 100);
 
     let sub = subscription_client.get_subscription(&subscriber, &plan_id).unwrap();
-    assert_eq!(sub.status, SubscriptionStatus::Active);
+    assert_eq!(sub.status, SubStatus::Active);
 }
 
 #[test]
@@ -124,5 +120,55 @@ fn charge_by_third_party_for_contract_merchant_fails() {
 
     // A third party cannot charge on behalf of the merchant contract.
     let result = subscription_client.try_charge(&subscriber, &third_party);
-    assert_eq!(result, Err(Ok(ContractError::Unauthorized)));
+    assert_eq!(result, Err(Ok(Error::Unauthorized)));
+}
+
+#[test]
+fn charge_to_exhaustion_removes_subscription_from_plan_index() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let admin = Address::generate(&env);
+    let subscriber = Address::generate(&env);
+
+    let (token_id, token_admin) = setup_token(&env, &admin);
+    // Fund exactly enough for two charges of 100.
+    token_admin.mint(&subscriber, &200);
+
+    let merchant = Address::generate(&env);
+
+    let subscription_id = env.register_contract(None, SubscriptionContract);
+    let subscription_client = SubscriptionContractClient::new(&env, &subscription_id);
+
+    let plan_id = subscription_client.create_plan(
+        &merchant,
+        &token_id,
+        &100,
+        &Interval::Month,
+        &String::from_str(&env, "exhaustion plan"),
+    );
+
+    subscription_client.subscribe(&subscriber, &plan_id);
+
+    // First charge: still active and still indexed under the plan.
+    subscription_client.charge(&subscriber, &merchant);
+    assert_eq!(
+        subscription_client.get_subscription(&subscriber, &plan_id).unwrap().status,
+        SubscriptionStatus::Active
+    );
+    assert_eq!(subscription_client.count_by_plan(&plan_id), 1);
+    assert_eq!(subscription_client.get_by_plan(&plan_id).len(), 1);
+    assert_eq!(subscription_client.get_by_plan_page(&plan_id, &0, &10).len(), 1);
+
+    // Second charge drains the balance and exhausts the subscription.
+    subscription_client.charge(&subscriber, &merchant);
+    assert_eq!(
+        subscription_client.get_subscription(&subscriber, &plan_id).unwrap().status,
+        SubscriptionStatus::Exhausted
+    );
+
+    // Exhausted subscriptions must no longer appear in the plan views.
+    assert_eq!(subscription_client.count_by_plan(&plan_id), 0);
+    assert_eq!(subscription_client.get_by_plan(&plan_id).len(), 0);
+    assert_eq!(subscription_client.get_by_plan_page(&plan_id, &0, &10).len(), 0);
 }

@@ -2,6 +2,7 @@
 //! true exactly at trial end, across several trial lengths.
 
 use super::setup::{Setup, AMOUNT, CAP, INTERVAL};
+use soroban_sdk::Error;
 
 fn assert_trial_is_respected(trial_ledgers: u32) {
     let s = Setup::new();
@@ -51,4 +52,40 @@ fn trial_period_blocks_charging_until_it_ends_long() {
 #[test]
 fn no_trial_is_immediately_chargeable() {
     assert_trial_is_respected(0);
+}
+
+#[test]
+fn trial_overflow_returns_error_and_leaves_no_index_entry() {
+    let s = Setup::new();
+    let now = s.ledger();
+    let trial_ledgers = u32::MAX - now + 1;
+
+    let result = s.client.try_subscribe(
+        &s.subscriber,
+        &s.merchant,
+        &s.token.address,
+        &AMOUNT,
+        &INTERVAL,
+        &CAP,
+        &0,
+        &trial_ledgers,
+    );
+    assert_eq!(result, Err(Ok(Error::Overflow)));
+
+    let id = s.client.subscribe(
+        &s.subscriber,
+        &s.merchant,
+        &s.token.address,
+        &AMOUNT,
+        &INTERVAL,
+        &CAP,
+        &0,
+        &0,
+    );
+    assert_eq!(id, 1);
+
+    assert!(
+        s.client.try_get_subscription(&0).is_err(),
+        "failed subscribe must not leave an index entry"
+    );
 }

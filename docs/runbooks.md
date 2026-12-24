@@ -39,3 +39,13 @@ The only recovery path is to redeploy and migrate:
 
 - Double-check the registry address (and network) before deploying.
 - Run the smoke test in step 2 as part of every deployment checklist.
+
+## Restoring a subscriber's archived entries
+
+If a subscriber's persistent entries were archived (see `docs/ttl-and-archival.md`),
+`cancel`, `pause` and `charge` fail until the entries are restored.
+
+1. Dry-run: `SUBSCRIPTION_CONTRACT_ID=C... SOURCE=<identity> examples/restore-archived/restore-subscriber.sh <subscriber> [ids...]`.
+2. Submit with `APPLY=1`. The script restores `BySubscriber(subscriber)` and each `Sub(id)` via `stellar contract restore --key-xdr`.
+3. If the contract instance is archived too, run `stellar contract restore --id <contract>` first.
+4. Retry the failed call. See `examples/restore-archived/README.md`.
