@@ -101,12 +101,44 @@ changes:
 
 1. `merchant.require_auth()`
 2. Load the subscription → `SubscriptionNotFound`
-3. Caller is the subscription's merchant → `NotMerchant`
-4. Status is `Active` → `SubscriptionPaused` / `SubscriptionCancelled` / `SubscriptionExhausted`
-5. `now < expires_at` → `SubscriptionExpired` (see [Expiry](#expiry))
+3. Status is `Active` → `SubscriptionPaused` / `SubscriptionCancelled` /
+   `SubscriptionExhausted` / `SubscriptionMerchantEnded` (checked **before**
+   confirming the caller is this subscription's merchant, deliberately: an
+   unrelated caller who is not the merchant must not be able to learn a
+   subscription's status by comparing a `NotMerchant` response against a
+   status error on a different call)
+4. Caller is the subscription's merchant → `NotMerchant`
+5. `now <= expires_at` → `SubscriptionExpired` (see [Expiry](#expiry); the
+   boundary is inclusive, matching the "allowed at exactly `expires_at`" rule
+   below)
 6. `now >= next_charge_ledger` → `IntervalNotElapsed`
 7. `total_charged.checked_add(amount_per_period)` → `Overflow`
 8. New total `<= total_cap` → `CapExceeded`
+
+### Which error wins
+
+Because every check above runs sequentially and `charge` returns on the
+first failure, only **one** error ever comes back even when several
+conditions would independently fail. The order matters for what a merchant
+can and cannot infer from it:
+
+- A **status** failure (`SubscriptionPaused` / `SubscriptionCancelled` /
+  `SubscriptionExhausted` / `SubscriptionMerchantEnded`) is reported even to
+  a caller who is not the subscription's merchant — status is checked first,
+  before merchant identity, by design (see above).
+- `NotMerchant` means the subscription is real, `Active`, and simply belongs
+  to a different merchant; it is never returned for a subscription in a
+  terminal or paused state, since status would have failed first.
+- `SubscriptionExpired` and `IntervalNotElapsed` are both "not due yet"
+  conditions, but if a subscription is both expired and its interval has not
+  elapsed, `SubscriptionExpired` wins (checked first) — this is the case a
+  trial pushing `next_charge_ledger` past `expires_at` produces; see
+  [Expiry and trials](#expiry-and-trials).
+- `CapExceeded` only ever appears once status, merchant, expiry and interval
+  have all already passed — reaching it means the charge would otherwise
+  have succeeded.
+- `TransferFailed` is the last possible failure: every contract-side
+  invariant already held, and only the token itself refused the transfer.
 
 Then state is written (`total_charged`, `last_charge_ledger`,
 `next_charge_ledger = now + interval_ledgers`, and `Exhausted` if the cap is
