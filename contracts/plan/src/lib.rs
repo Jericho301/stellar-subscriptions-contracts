@@ -291,12 +291,7 @@ impl PlanContract {
     /// Increment a plan's subscriber count. Called by the subscription
     /// contract when a subscription is created against the plan.
     pub fn increment_subscriber_count(env: Env, plan_id: u64) -> Result<(), Error> {
-        let mut plan = storage::read_plan(&env, plan_id)?;
-        plan.subscriber_count = plan
-            .subscriber_count
-            .checked_add(1)
-            .ok_or(Error::Overflow)?;
-        storage::write_plan(&env, &plan);
+        storage::bump_subscriber_count(&env, plan_id)?;
         storage::bump_instance(&env);
         Ok(())
     }
@@ -345,6 +340,13 @@ impl PlanContract {
     }
 
     /// Every plan a merchant created, active or not, oldest first.
+    ///
+    /// # Deprecated
+    ///
+    /// Reads every plan a merchant has ever created with no bound, which
+    /// exceeds the per-transaction instruction budget at scale. Use
+    /// [`Self::get_plans_by_merchant_page`].
+    #[deprecated(note = "use get_plans_by_merchant_page to stay within the instruction budget")]
     pub fn get_plans_by_merchant(env: Env, merchant: Address) -> Result<Vec<Plan>, Error> {
         let mut out = Vec::new(&env);
         for id in storage::read_index(&env, &DataKey::ByMerchant(merchant)).iter() {
@@ -397,6 +399,15 @@ impl PlanContract {
     }
 
     /// Every active plan a merchant created, oldest first.
+    ///
+    /// # Deprecated
+    ///
+    /// Reads every plan a merchant has ever created with no bound, which
+    /// exceeds the per-transaction instruction budget at scale. Use
+    /// [`Self::get_active_plans_by_merchant_page`].
+    #[deprecated(
+        note = "use get_active_plans_by_merchant_page to stay within the instruction budget"
+    )]
     pub fn get_active_plans_by_merchant(
         env: Env,
         merchant: Address,
@@ -431,6 +442,33 @@ impl PlanContract {
         Ok(out)
     }
 
+    /// A bounded page of a merchant's plans still accepting subscriptions,
+    /// oldest first. Scans the merchant's index from `start` and returns at
+    /// most `limit` active plans.
+    pub fn get_active_plans_by_merchant_page(
+        env: Env,
+        merchant: Address,
+        start: u32,
+        limit: u32,
+    ) -> Result<Vec<Plan>, Error> {
+        if limit == 0 || limit > MAX_PAGE_SIZE {
+            return Err(Error::InvalidPageSize);
+        }
+        let mut out = Vec::new(&env);
+        let ids = storage::read_index(&env, &DataKey::ByMerchant(merchant));
+        let len = ids.len();
+        for i in start..len {
+            if out.len() >= limit {
+                break;
+            }
+            let plan = storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?;
+            if plan.active {
+                out.push_back(plan);
+            }
+        }
+        Ok(out)
+    }
+
     /// Count of plans billed in a token.
     pub fn get_plan_count(env: Env, token: Address) -> u32 {
         storage::read_index(&env, &DataKey::ByToken(token)).len()
@@ -447,8 +485,8 @@ impl PlanContract {
         offset: u32,
         limit: u32,
     ) -> Result<Vec<Plan>, Error> {
-        if limit == 0 {
-            return Ok(Vec::new(&env));
+        if limit == 0 || limit > MAX_PAGE_SIZE {
+            return Err(Error::InvalidPageSize);
         }
         let mut out = Vec::new(&env);
         let ids = storage::read_index(&env, &DataKey::ByToken(token));
