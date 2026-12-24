@@ -177,6 +177,7 @@ fn a_token_that_panics_cannot_stop_the_subscriber_from_cancelling() {
     // The token turns hostile after the subscription exists.
     w.token.arm();
 
+    let ledger = w.env.ledger().sequence();
     w.subs.cancel(&w.subscriber, &id);
 
     // Events describe the last call only, so read them before anything else.
@@ -191,6 +192,7 @@ fn a_token_that_panics_cannot_stop_the_subscriber_from_cancelling() {
             subscriber: w.subscriber.clone(),
             token: w.token.address.clone(),
             amount_per_period: AMOUNT,
+            ledger,
             total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,
             allowance_updated: false,

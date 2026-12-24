@@ -552,6 +552,7 @@ impl SubscriptionContract {
             subscriber: sub.subscriber,
             token: sub.token,
             amount_per_period: sub.amount_per_period,
+            ledger: env.ledger().sequence(),
             total_charged: sub.total_charged,
             // Reporting only. total_charged <= total_cap always holds, and
             // saturating keeps this line from ever blocking a cancel.
@@ -773,6 +774,7 @@ impl SubscriptionContract {
             merchant: sub.merchant,
             token: sub.token,
             amount_per_period: sub.amount_per_period,
+            ledger: env.ledger().sequence(),
             total_charged: sub.total_charged,
             registry_updated,
         }
@@ -1227,3 +1229,6 @@ impl SubscriptionContract {
 
 #[cfg(test)]
 mod test;
+
+#[cfg(test)]
+mod errors_json_test;
