@@ -70,6 +70,12 @@ discriminants are append-only and never renumbered.
   allowance below one period blocks charging until restored, the allowance
   caps charges even when the cap would allow more, and a token that panics
   cannot stop a subscriber from cancelling.
+- Tests and design note (#385, #386): document that `resume` succeeds after
+  `expires_at` while `charge` still rejects with `SubscriptionExpired`, and
+  that `allowance::outstanding` continues to count expired non-final
+  subscriptions until cancelled to avoid simulation-vs-submission drift on
+  nested token `approve` calls. See
+  [docs/design/385-386-expiry-resume-and-allowance.md](docs/design/385-386-expiry-resume-and-allowance.md).
 - CI runs the invariant fuzz test 500 cases deep; `PROPTEST_CASES` sets the
   depth locally (default 48).
 

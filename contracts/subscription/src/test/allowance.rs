@@ -515,3 +515,54 @@ fn refresh_allowance_after_exhaustion_excludes_exhausted_caps() {
     s.client.charge(&s.merchant, &active_id);
     assert_eq!(s.sub(active_id).total_charged, AMOUNT);
 }
+
+#[test]
+fn refresh_allowance_still_counts_an_expired_subscription_until_cancelled() {
+    // Current behaviour (see #386 and docs/design/385-386-expiry-resume-and-allowance.md):
+    // `outstanding` intentionally skips only final statuses and does not check
+    // `expires_at`, so the nested token `approve` amount cannot drift between
+    // simulation and submission across an expiry boundary. Subscribers can
+    // still reclaim the allowance explicitly via `cancel`.
+    let s = Setup::new();
+    let end = s.ledger() + INTERVAL;
+
+    // One subscription that will expire, and one live unbounded subscription.
+    let expired_id = s.client.subscribe_until(
+        &s.subscriber,
+        &s.merchant,
+        &s.token.address,
+        &AMOUNT,
+        &INTERVAL,
+        &CAP,
+        &0,
+        &end,
+    );
+    let live_id = s.subscribe();
+    assert_eq!(s.allowance(), 2 * CAP);
+
+    // Move strictly past the first subscription's expiry.
+    s.set_ledger(end + 1);
+    assert!(!s.client.is_chargeable(&expired_id));
+    assert!(s.client.is_chargeable(&live_id));
+
+    // Refreshing still counts both non-final subscriptions.
+    let approved = s.client.refresh_allowance(&s.subscriber, &s.token.address);
+    assert_eq!(approved, 2 * CAP);
+    assert_eq!(s.allowance(), 2 * CAP);
+
+    // The expired subscription remains unchargeable regardless of allowance.
+    let before = s.snapshot(expired_id);
+    expect_err(
+        s.client.try_charge(&s.merchant, &expired_id),
+        Error::SubscriptionExpired,
+    );
+    assert_eq!(s.snapshot(expired_id), before);
+
+    // Cancelling the expired subscription drops its remaining cap from the
+    // allowance while leaving the live subscription chargeable.
+    s.client.cancel(&s.subscriber, &expired_id);
+    assert_eq!(s.allowance(), CAP);
+    s.client.charge(&s.merchant, &live_id);
+    assert_eq!(s.sub(live_id).total_charged, AMOUNT);
+    assert_eq!(s.allowance(), CAP - AMOUNT);
+}
