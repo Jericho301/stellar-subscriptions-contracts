@@ -33,7 +33,22 @@ node_modules/
 
 # Editor / OS
 .DS_Store
+Thumbs.db
 .idea/
 .vscode/
 *.swp
 *~
+
+# Node
+node_modules/
+
+# Logs
+*.log
+
+# Fuzz artifacts (corpus and crash inputs — keep regressions/ as per CONTRIBUTING.md)
+fuzz/artifacts/
+fuzz/corpus/
+
+# Insta / test snapshot artefacts (soroban-sdk test_snapshots are already excluded above)
+**/__snapshots__/
+**/*.snap
