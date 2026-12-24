@@ -625,6 +625,31 @@ fn status_change_moves_the_id_between_indexes() {
 }
 
 #[test]
+fn merchant_ended_records_are_listed_by_status() {
+    let s = Setup::new();
+    for id in 1..=3 {
+        s.register(id);
+    }
+    for id in [1, 3] {
+        s.client
+            .update_subscription(&id, &100, &STATUS_MERCHANT_ENDED);
+    }
+
+    let page = |start| {
+        ids(s
+            .client
+            .get_sub_records_by_status(&STATUS_MERCHANT_ENDED, &start, &1))
+    };
+    assert_eq!(page(0), std::vec![1]);
+    assert_eq!(page(1), std::vec![3]);
+    assert!(page(2).is_empty());
+    assert_eq!(
+        ids(s.client.get_sub_records_by_status(&STATUS_ACTIVE, &0, &10)),
+        std::vec![2]
+    );
+}
+
+#[test]
 fn status_index_pages_by_start_and_limit() {
     let s = Setup::new();
     for id in 1..=5 {
@@ -833,6 +858,17 @@ fn status_listing_accepts_merchant_ended_and_rejects_unknown_status() {
         std::vec![1]
     );
     expect_err(
+        s.client
+            .try_get_sub_records_by_status(&(STATUS_MERCHANT_ENDED + 1), &0, &10),
+        Error::InvalidStatus,
+    );
+    expect_err(
+        s.client.try_get_sub_records_by_status(
+            &STATUS_MERCHANT_ENDED,
+            &0,
+            &(crate::MAX_PAGE_SIZE + 1),
+        ),
+        Error::PageSizeTooLarge,
         s.client.try_get_sub_records_by_status(&5, &0, &10),
         Error::InvalidStatus,
     );
