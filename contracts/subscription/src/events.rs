@@ -51,6 +51,8 @@ pub struct Cancelled {
     pub subscription_id: u64,
     #[topic]
     pub subscriber: Address,
+    pub token: Address,
+    pub amount_per_period: i128,
     /// Ledger sequence at which the cancellation took effect.
     pub ledger: u32,
     pub total_charged: i128,
@@ -118,9 +120,14 @@ pub struct MerchantEnded {
     pub subscription_id: u64,
     #[topic]
     pub merchant: Address,
+    pub token: Address,
+    pub amount_per_period: i128,
     /// Ledger sequence at which the subscription ended.
     pub ledger: u32,
     pub total_charged: i128,
+    /// Whether the linked registry (if any) recorded the ending.
+    /// The end takes effect regardless.
+    pub registry_updated: bool,
 }
 
 /// A subscriber lowered a subscription's total cap.

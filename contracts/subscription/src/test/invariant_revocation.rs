@@ -145,6 +145,8 @@ fn revocation_paused_then_cancelled_releases_allowance_and_reports_correct_unuse
         [Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger: now,
             total_charged: 2 * AMOUNT,
             unused_cap: expected_unused,

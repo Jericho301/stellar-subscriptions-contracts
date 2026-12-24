@@ -409,6 +409,8 @@ fn subscriber_can_cancel_a_merchant_ended_subscription_and_clean_up_the_allowanc
         [crate::events::Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger: now,
             total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,

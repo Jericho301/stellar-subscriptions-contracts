@@ -541,6 +541,8 @@ fn full_three_contract_lifecycle_test() {
         [Cancelled {
             subscription_id: sub_id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger: cancel_ledger,
             total_charged: 2 * AMOUNT,
             unused_cap: CAP - 2 * AMOUNT,

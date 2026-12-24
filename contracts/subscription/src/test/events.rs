@@ -177,6 +177,8 @@ fn cancel_emits_cancelled_with_the_unused_cap() {
         Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger: now,
             total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,
@@ -200,6 +202,8 @@ fn cancel_reports_the_exact_unused_cap_after_a_known_number_of_charges() {
         Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: 60,
             ledger: now,
             total_charged: 120,
             unused_cap: 180,
@@ -220,6 +224,8 @@ fn cancel_with_no_charges_reports_the_full_cap_as_unused() {
         Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            token: s.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger: now,
             total_charged: 0,
             unused_cap: 100,

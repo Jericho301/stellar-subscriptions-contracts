@@ -190,6 +190,8 @@ fn a_token_that_panics_cannot_stop_the_subscriber_from_cancelling() {
         [Cancelled {
             subscription_id: id,
             subscriber: w.subscriber.clone(),
+            token: w.token.address.clone(),
+            amount_per_period: AMOUNT,
             ledger,
             total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,
