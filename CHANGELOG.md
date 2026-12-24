@@ -34,6 +34,13 @@ discriminants are append-only and never renumbered.
 - Maintainers tag with: `git tag -a v0.2.0 -m "Interface 0.2.0" && git push origin v0.2.0`
 
 ### Changed
+- **Event data change:** the `cancelled` and `merchant_ended` events now carry
+  a `ledger` (`u32`) data field, first in their data arrays, recording the
+  ledger the state change took effect in — the same field, type and position
+  the `paused` event already had. All three state-change events now follow one
+  convention, so consumers no longer mix event metadata and event data.
+  Indexers reading those data arrays must shift their field offsets by one;
+  topic decoding is unchanged. See [docs/events.md](docs/events.md).
 - **ABI break:** `subscribe` now takes a required `trial_ledgers: u32`
   argument. Callers compiled against the old signature (testnet scripts, CLI
   examples) must be rebuilt or they fail with a decode error.
@@ -53,6 +60,18 @@ discriminants are append-only and never renumbered.
   count) no longer list `Exhausted` or `MerchantEnded` subscriptions; only
   active, paused and cancelled subscriptions are returned. See
   [docs/subscription.md](docs/subscription.md).
+
+### Fixed
+- Registry no longer refuses the report a subscriber's `cancel` of a
+  merchant-ended subscription sends: `update_subscription` accepts the single
+  MerchantEnded (4) to Cancelled (2) transition, so the registry mirrors the
+  subscription contract's final status instead of returning `AlreadyFinal`
+  and leaving the two contracts disagreeing forever (`cancelled` events now
+  carry `registry_updated: true` on that path). See
+  [docs/registry.md](docs/registry.md). (#391)
+- Subscription contract library builds again: `helpers.rs` duplicated private
+  helpers that `lib.rs` also defines, four appended error variants shared
+  discriminant 32, and `events.rs` lacked a `String` import.
 
 ### Added
 - `subscribe_simple`: convenience overload of `subscribe` with no trial

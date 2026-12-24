@@ -393,21 +393,23 @@ fn subscriber_can_cancel_a_merchant_ended_subscription_and_clean_up_the_allowanc
     assert_eq!(s.allowance(), CAP - AMOUNT);
 
     // The merchant ends the subscription.
-    s.client.end_subscription(&s.merchant, &id);
+    s.client.merchant_end(&s.merchant, &id);
     assert_eq!(s.sub(id).status, SubStatus::MerchantEnded);
 
     // The subscriber can still cancel it to trigger the allowance clean-up.
+    let now = s.ledger();
     s.client.cancel(&s.subscriber, &id);
 
     // Cancelled overwrites MerchantEnded in storage.
     assert_eq!(s.sub(id).status, SubStatus::Cancelled);
 
-    // The Cancelled event carries the unused cap.
+    // The Cancelled event carries the ledger and the unused cap.
     assert_eq!(
         s.env.events().all().filter_by_contract(&s.client.address),
         [crate::events::Cancelled {
             subscription_id: id,
             subscriber: s.subscriber.clone(),
+            ledger: now,
             total_charged: AMOUNT,
             unused_cap: CAP - AMOUNT,
             allowance_updated: true,

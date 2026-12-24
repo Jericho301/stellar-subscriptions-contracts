@@ -532,6 +532,7 @@ fn full_three_contract_lifecycle_test() {
     assert_eq!(stats_after_charge2.total_charged_volume, 2 * AMOUNT);
 
     // 6. Cancel
+    let cancel_ledger = s.ledger();
     s.client.cancel(&s.subscriber, &sub_id);
 
     // Assert Cancelled event from subscription contract
@@ -540,10 +541,11 @@ fn full_three_contract_lifecycle_test() {
         [Cancelled {
             subscription_id: sub_id,
             subscriber: s.subscriber.clone(),
-            merchant: s.merchant.clone(),
-            token: s.token.address.clone(),
+            ledger: cancel_ledger,
             total_charged: 2 * AMOUNT,
             unused_cap: CAP - 2 * AMOUNT,
+            allowance_updated: true,
+            registry_updated: true,
         }
         .to_xdr(&s.env, &s.client.address)]
     );

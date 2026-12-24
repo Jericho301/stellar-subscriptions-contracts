@@ -171,6 +171,12 @@ error. Quick-reference table:
 | 24 | `AlreadyConfigured` | A link (plan or registry) was already set. |
 | 25 | `PlanContractNotSet` | Non-zero `plan_id` but no plan contract has been linked. |
 | 26 | `RegistryUpdateFailed` | The linked registry rejected the update. |
+| 27 | `InvalidExpiry` | End ledger is not in the future. |
+| 28 | `SubscriptionExpired` | The subscription's end ledger has passed. |
+| 29 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
+| 30 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
+| 31 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 33 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
 | 27 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
 | 28 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
 | 29 | `ListTooLarge` | `get_by_subscriber` or `get_by_merchant` would return more than `MAX_LIST_SIZE` entries. |
