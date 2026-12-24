@@ -21,6 +21,9 @@ use interfaces::{PlanClient, RegistryClient};
 use soroban_sdk::{contract, contractimpl, token::TokenClient, Address, Env, Vec};
 use storage::DataKey;
 
+/// Version of this contract's interface.
+pub const VERSION: u32 = 1;
+
 /// Most subscriptions one `batch_charge` call may charge, so a batch stays
 /// within the per-transaction write budget.
 ///
@@ -114,6 +117,11 @@ impl SubscriptionContract {
     /// Get the admin address.
     pub fn get_admin(env: Env) -> Result<Address, Error> {
         storage::read_admin(&env)
+    }
+
+    /// Version of this contract.
+    pub fn version() -> u32 {
+        VERSION
     }
 
     /// Backward-compatible entry point for callers that do not need trials.
@@ -1231,4 +1239,5 @@ impl SubscriptionContract {
 mod test;
 
 #[cfg(test)]
+mod version_test;
 mod errors_json_test;

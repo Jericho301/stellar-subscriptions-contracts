@@ -399,6 +399,10 @@ impl RegistryContract {
     /// Every registered subscription id, oldest first.
     ///
     /// **Deprecated in favour of [`Self::get_all_subscriptions_page`].** This
+    /// reads the whole index in one call, so its cost is O(n) in the number
+    /// of subscriptions ever registered and eventually exceeds the
+    /// transaction budget. Use the paginated function for any listing.
+    #[deprecated(note = "use get_all_subscriptions_page to stay within the instruction budget")]
     /// reads every chunk of the registry-wide index in one call, so its cost
     /// is O(n) in the number of subscriptions ever registered and eventually
     /// exceeds the transaction budget. Use the paginated function for any
@@ -495,6 +499,10 @@ impl RegistryContract {
 
     /// Ids of subscriptions whose last reported status is Active.
     ///
+    /// Costs one record read per registered subscription, so it grows with
+    /// the whole index and can exceed the instruction budget at scale. Prefer
+    /// [`Self::get_active_subscriptions_page`].
+    #[deprecated(note = "use get_active_subscriptions_page to stay within the instruction budget")]
     /// Walks every chunk of the registry-wide index and checks one membership
     /// entry per registered id, so it grows with the whole index and can
     /// exceed the instruction budget at scale. Prefer

@@ -733,8 +733,13 @@ fn get_active_plans_page_returns_the_first_n_plans() {
     let c = s.create(&s.merchant, "C");
     let d = s.create(&s.merchant, "D");
 
-    assert_eq!(ids(s.client.get_active_plans_page(&0, &2)), [a, b]);
-    assert_eq!(ids(s.client.get_active_plans_page(&2, &2)), [c, d]);
+    let (next, page) = s.client.get_active_plans_page(&0, &2);
+    assert_eq!(ids(page), [a, b]);
+    assert_eq!(next, 2);
+
+    let (next2, page2) = s.client.get_active_plans_page(&next, &2);
+    assert_eq!(ids(page2), [c, d]);
+    assert_eq!(next2, u32::MAX);
 }
 
 #[test]
@@ -743,8 +748,12 @@ fn get_active_plans_page_beyond_the_end_is_empty() {
     s.create(&s.merchant, "A");
     s.create(&s.merchant, "B");
     let empty: std::vec::Vec<u64> = std::vec::Vec::new();
-    assert_eq!(ids(s.client.get_active_plans_page(&2, &2)), empty);
-    assert_eq!(ids(s.client.get_active_plans_page(&100, &2)), empty);
+    let (next, page) = s.client.get_active_plans_page(&2, &2);
+    assert_eq!(ids(page), empty);
+    assert_eq!(next, u32::MAX);
+    let (next2, page2) = s.client.get_active_plans_page(&100, &2);
+    assert_eq!(ids(page2), empty);
+    assert_eq!(next2, u32::MAX);
 }
 
 #[test]
@@ -760,6 +769,38 @@ fn get_active_plans_page_rejects_an_invalid_limit() {
             .try_get_active_plans_page(&0, &(MAX_PAGE_SIZE + 1)),
         Error::InvalidPageSize,
     );
+}
+
+#[test]
+fn get_active_plans_page_cursor_skips_inactive_plans_correctly() {
+    let s = Setup::new();
+    // Create 5 plans: A, B, C, D, E; deactivate B and D (positions 1 and 3).
+    let a = s.create(&s.merchant, "A");
+    let b = s.create(&s.merchant, "B");
+    let c = s.create(&s.merchant, "C");
+    let d = s.create(&s.merchant, "D");
+    let e = s.create(&s.merchant, "E");
+    s.client.deactivate_plan(&s.merchant, &b);
+    s.client.deactivate_plan(&s.merchant, &d);
+
+    // All-plans positions: 0=A(active), 1=B(inactive), 2=C(active), 3=D(inactive), 4=E(active)
+    // Page 1: start=0, limit=2 -> returns A(0) and C(2), next_start=3 (position after C)
+    let (next, page) = s.client.get_active_plans_page(&0, &2);
+    assert_eq!(ids(page), [a, c]);
+    assert_eq!(next, 3);
+
+    // Page 2: start=3 (from cursor), limit=2 -> D is inactive, E is active -> returns E(4), next=MAX
+    let (next2, page2) = s.client.get_active_plans_page(&next, &2);
+    assert_eq!(ids(page2), [e]);
+    assert_eq!(next2, u32::MAX);
+
+    // Using next by-active-count (naive approach) would give start=0+2=2.
+    // start=2 -> scans from C(active), D(inactive), E(active) = [C, E], missing A was already seen.
+    // But if the caller naively advances start by number_returned=2: start=2 returns [C,E].
+    // That would duplicate C, proving the cursor is necessary.
+    let (_, naive_page) = s.client.get_active_plans_page(&2, &2);
+    assert_eq!(ids(naive_page), [c, e]); // C appears again: naive advance is wrong
+    let _ = (b, d);
 }
 
 #[test]

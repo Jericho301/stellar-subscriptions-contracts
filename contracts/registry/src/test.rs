@@ -84,6 +84,7 @@ fn initialize_twice_is_rejected() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn stats_start_at_zero() {
     let s = Setup::new();
     assert_eq!(s.stats(), RegistryStats::default());
@@ -460,6 +461,7 @@ fn unknown_subscriptions_are_not_found() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn listings_separate_all_from_active() {
     let s = Setup::new();
     for id in 1..=4u64 {
@@ -546,6 +548,7 @@ fn merchant_stats_are_kept_per_merchant() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn active_pages_walk_the_whole_index() {
     let s = Setup::new();
     for id in 1..=7u64 {
@@ -664,6 +667,7 @@ fn status_change_moves_the_id_between_indexes() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn merchant_ended_records_are_listed_by_status() {
     let s = Setup::new();
     for id in 1..=3 {
@@ -1022,6 +1026,7 @@ fn update_emits_subscription_updated_with_new_values() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn history_survives_a_quiet_period_when_kept_alive() {
     let s = Setup::new();
     s.register(1);
@@ -1036,6 +1041,7 @@ fn history_survives_a_quiet_period_when_kept_alive() {
 }
 
 #[test]
+#[allow(deprecated)]
 fn keep_alive_on_an_empty_registry_is_a_no_op() {
     let s = Setup::new();
     s.client.keep_alive();
