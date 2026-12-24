@@ -222,6 +222,8 @@ error. Quick-reference table:
 | 10 | `AlreadyFinal` | Cannot update a Cancelled or Exhausted subscription. |
 | 11 | `Overflow` | |
 | 12 | `PlanAlreadyRegistered` | |
+| 13 | `PageSizeTooLarge` | Superseded by `InvalidPageLimit`; kept only so existing error codes stay append-only. |
+| 14 | `InvalidPageLimit` | `limit` must be between 1 and `MAX_PAGE_SIZE` in a registry page view. |
 | 13 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
 
 ---
