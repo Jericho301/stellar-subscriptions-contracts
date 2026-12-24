@@ -57,7 +57,6 @@ fi
 
 if [[ $UPDATE_MODE -eq 1 ]]; then
   echo "Updating $BUDGET_FILE with current wasm sizes..."
-  UPDATED="$BUDGET_FILE"
   for contract in "${CONTRACTS[@]}"; do
     wasm_file="$WASM_DIR/${contract}.wasm"
     [[ -f "$wasm_file" ]] || die "wasm not found: $wasm_file  (run 'make wasm' first)"

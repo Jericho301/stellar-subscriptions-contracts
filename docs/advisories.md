@@ -30,3 +30,43 @@ possible, otherwise add a documented exception.
 
 If a new dependency brings a licence not in `[licenses] allow`, check it is
 compatible with this repository before adding it to the list.
+
+## Reviewed exceptions
+
+The following advisories are ignored in `deny.toml` because the affected
+crates are pinned transitively by `soroban-sdk` and no fixed version can be
+selected without upgrading the SDK itself. With these exceptions in place,
+both the Audit and Deny workflows pass on `main`.
+
+### RUSTSEC-2026-0387 — `crypto-bigint`
+
+- **Affected crate:** `crypto-bigint`
+- **Why it is not reachable:** the advisory concerns big-integer arithmetic
+  used by the elliptic-curve and signature backends that `soroban-sdk` pulls
+  in for host-side signing. The contracts in this workspace never call those
+  code paths: they only use the Soroban host functions exposed through
+  `soroban-sdk`, and no contract entry point performs big-integer or
+  signature verification with `crypto-bigint`.
+- **Why it cannot be upgraded:** the version of `crypto-bigint` is selected
+  by `soroban-sdk` (and its `curve25519-dalek` / `elliptic-curve` chain), so
+  `cargo update -p crypto-bigint` cannot move past the pinned release without
+  bumping `soroban-sdk` in the workspace `Cargo.toml`.
+- **Revisit:** when the next `soroban-sdk` release that pulls in a fixed
+  `crypto-bigint` is adopted, or by 2026-12-31, whichever comes first. Remove
+  the `deny.toml` ignore entry once the lockfile resolves a fixed version.
+
+### RUSTSEC-2026-0620 — `curve25519-dalek`
+
+- **Affected crate:** `curve25519-dalek`
+- **Why it is not reachable:** the advisory affects curve arithmetic in the
+  Ed25519 signing path used by the SDK's host-side tooling. The contracts do
+  not perform Ed25519 operations themselves; signature verification is done
+  by the Soroban host, and the workspace code never invokes
+  `curve25519-dalek` directly.
+- **Why it cannot be upgraded:** `curve25519-dalek` is pinned by
+  `soroban-sdk`, so `cargo update -p curve25519-dalek` cannot select a fixed
+  release without upgrading `soroban-sdk` in the workspace `Cargo.toml`.
+- **Revisit:** when the next `soroban-sdk` release that pulls in a fixed
+  `curve25519-dalek` is adopted, or by 2026-12-31, whichever comes first.
+  Remove the `deny.toml` ignore entry once the lockfile resolves a fixed
+  version.

@@ -302,7 +302,7 @@ impl PlanContract {
     }
 
     /// Stop accepting new subscriptions to a plan. Requires the signature of
-    /// the merchant who created it. Irreversible; publish a new plan instead.
+    /// the merchant who created it. Reversible via [`Self::reactivate_plan`].
     pub fn deactivate_plan(env: Env, merchant: Address, plan_id: u64) -> Result<(), Error> {
         merchant.require_auth();
         let mut plan = storage::read_plan(&env, plan_id)?;
@@ -388,7 +388,7 @@ impl PlanContract {
             if out.len() >= limit {
                 break;
             }
-            let plan = storage::read_plan(&env, ids.get(i).unwrap())?;
+            let plan = storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?;
             if plan.active {
                 out.push_back(plan);
             }
@@ -426,7 +426,7 @@ impl PlanContract {
         let end = start.checked_add(limit).ok_or(Error::Overflow)?;
         let len = ids.len();
         for i in start..end.min(len) {
-            out.push_back(storage::read_plan(&env, ids.get(i).unwrap())?);
+            out.push_back(storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?);
         }
         Ok(out)
     }
@@ -458,7 +458,7 @@ impl PlanContract {
             return Ok(Vec::new(&env));
         }
         for i in offset..end.min(len) {
-            out.push_back(storage::read_plan(&env, ids.get(i).unwrap())?);
+            out.push_back(storage::read_plan(&env, ids.get(i).ok_or(Error::PlanNotFound)?)?);
         }
         Ok(out)
     }

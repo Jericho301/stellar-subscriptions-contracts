@@ -2,6 +2,7 @@
 //! ever. Cancellation is final and subscriber-controlled.
 
 use soroban_sdk::testutils::Events as _;
+use soroban_sdk::xdr::ToXdr as _;
 
 use super::setup::{expect_err, Setup, AMOUNT, CAP, INTERVAL};
 use crate::{events::Cancelled, Error, SubStatus};

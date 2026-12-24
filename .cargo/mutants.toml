@@ -1,0 +1,3 @@
+# cargo-mutants configuration. See docs/mutation-testing.md.
+exclude_globs = ["**/test/**", "**/tests/**", "**/benches/**", "**/test.rs"]
+exclude_re = []

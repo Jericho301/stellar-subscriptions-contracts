@@ -5,6 +5,34 @@ discriminants are append-only and never renumbered.
 
 ## Unreleased
 
+### CI / tooling
+- Added `rust-version = "1.91.0"` to every crate's `Cargo.toml` and to the
+  workspace root. This is the floor set by `soroban-sdk 27.0.6`. Update it
+  whenever the dependency raises its own floor. Closes #117.
+- Added an `msrv` CI job in `.github/workflows/ci.yml` that installs Rust
+  1.91.0 and runs `cargo check --workspace --all-targets` on that toolchain,
+  alongside the existing stable job. Closes #117.
+- `scripts/verify-testnet.sh`: added `--json` flag (emits a JSON array of
+  per-check result objects to stdout; human text goes to stderr) and
+  `--cleanup` flag (cancels every subscription opened by the run that is not
+  already in a final state). Closes #120.
+- `testnet-keepalive.yml`: the weekly keepalive now passes `--json --cleanup`
+  to `verify-testnet.sh`, uploads the JSON output as an artifact, and writes
+  a formatted summary to the GitHub Actions step summary. Closes #120, #331.
+
+### Interface summary (0.2.0)
+- Subscription entry points added since 0.1.0: `subscribe_simple`,
+  `subscribe_until`, `batch_charge_soft`, `charge_status`, `is_chargeable`,
+  `remaining_cap`, `get_by_subscriber`, `get_by_merchant`; registry status
+  `STATUS_MERCHANT_ENDED`. See the Added list below for details.
+- Errors are append-only; see `docs/errors.md` for the current codes
+  (for example `InvalidExpiry`, `ListTooLarge`, `PageSizeTooLarge`).
+- Release tags: `.github/workflows/release.yml` runs on any tag matching
+  `v*` (for example `v0.2.0`), builds the three contract wasm files with the
+  pinned toolchain and attaches them to a GitHub release. Tag format is
+  `v<major>.<minor>.<patch>`.
+- Maintainers tag with: `git tag -a v0.2.0 -m "Interface 0.2.0" && git push origin v0.2.0`
+
 ### Changed
 - **ABI break:** `subscribe` now takes a required `trial_ledgers: u32`
   argument. Callers compiled against the old signature (testnet scripts, CLI
@@ -14,6 +42,17 @@ discriminants are append-only and never renumbered.
   interval_ledgers, total_cap, plan_id)` overload, which forwards to
   `subscribe` with `trial_ledgers = 0`, or pass `trial_ledgers = 0`
   explicitly to `subscribe`.
+- **ABI break:** `get_by_plan_page`'s offset parameter is renamed from
+  `start` to `offset`, matching `get_by_subscriber_page` and
+  `get_by_merchant_page`. Generated clients and callers passing `start` must
+  be updated.
+- Page views now reject a `limit` above the contract's `MAX_PAGE_SIZE` with
+  `Error::PageLimitTooLarge`, instead of letting the host fail with a budget
+  error. Callers requesting more entries must page through the results.
+- Plan views (`get_by_plan`, `get_by_plan_page`, and the plan subscription
+  count) no longer list `Exhausted` or `MerchantEnded` subscriptions; only
+  active, paused and cancelled subscriptions are returned. See
+  [docs/subscription.md](docs/subscription.md).
 
 ### Added
 - `subscribe_simple`: convenience overload of `subscribe` with no trial
@@ -33,6 +72,31 @@ discriminants are append-only and never renumbered.
   cannot stop a subscriber from cancelling.
 - CI runs the invariant fuzz test 500 cases deep; `PROPTEST_CASES` sets the
   depth locally (default 48).
+
+### Fixed
+- Registry: `get_sub_records_by_status` accepts `STATUS_MERCHANT_ENDED` (4),
+  which the registry already indexes, instead of returning `InvalidStatus`.
+### Registry index scale and paging (#394, #395, #396, #397)
+- Registry storage layout changed: the registry-wide and per-merchant id
+  indexes are bucketed into constant-size chunk entries (`AllChunk(u32)`,
+  `MerchantChunk(Address, u32)`, `INDEX_CHUNK` = 128 ids each) and status
+  membership is a keyed `StatusMember(u32, u64)` entry, so no single
+  persistent entry grows with the number of subscriptions (#397).
+- Status transitions now cost two constant-size entry writes instead of
+  rewriting an O(n) vector per change (#396).
+- `get_active_subscriptions_page` and `get_sub_records_by_status` page over
+  the registered-id list with cursor/window semantics — a window with no
+  matching ids returns an empty page and the caller advances `start` by the
+  window size — documented in `docs/registry.md` (#395).
+- Every registry page view, including `get_sub_records_by_merchant` which was
+  previously uncapped, rejects `limit = 0` and `limit > MAX_PAGE_SIZE` with the
+  new error code 14 `InvalidPageLimit`; code 13 `PageSizeTooLarge` is
+  superseded and kept only so existing error codes stay append-only (#394).
+- No entry-point signatures changed. Because the registry's state is fully
+  derived from the subscription contract's calls/events, deployed registries
+  migrate by deploying the new wasm and rebuilding the index (re-link writers
+  before the first record, or replay register/update calls from events); see
+  `docs/registry.md`.
 
 ## 0.1.0 (Testnet, 2026-09-15)
 

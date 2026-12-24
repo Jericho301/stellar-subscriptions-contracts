@@ -329,6 +329,8 @@ fn subscribe_simple_matches_subscribe_with_zero_trial() {
         &CAP,
         &0,
     );
+    let simple_events = s.env.events().all().filter_by_contract(&s.client.address);
+    let simple_allowance = s.token.allowance(&s.subscriber, &s.client.address);
 
     // Subscribe via the full signature with trial_ledgers = 0.
     let full_id = s.client.subscribe(
@@ -341,6 +343,8 @@ fn subscribe_simple_matches_subscribe_with_zero_trial() {
         &0,
         &0,
     );
+    let full_events = s.env.events().all().filter_by_contract(&s.client.address);
+    let full_allowance = s.token.allowance(&s.subscriber, &s.client.address);
 
     let simple_sub = s.client.get_subscription(&simple_id);
     let full_sub = s.client.get_subscription(&full_id);
@@ -352,11 +356,24 @@ fn subscribe_simple_matches_subscribe_with_zero_trial() {
     assert_eq!(simple_sub.next_charge_ledger, full_sub.next_charge_ledger);
     assert_eq!(simple_sub.status, SubStatus::Active);
     assert_eq!(simple_sub.status, full_sub.status);
-    assert_eq!(simple_sub.amount, full_sub.amount);
+    assert_eq!(simple_sub.amount_per_period, full_sub.amount_per_period);
     assert_eq!(simple_sub.interval_ledgers, full_sub.interval_ledgers);
     assert_eq!(simple_sub.total_cap, full_sub.total_cap);
     assert_eq!(simple_sub.total_charged, full_sub.total_charged);
     assert_eq!(simple_sub.plan_id, full_sub.plan_id);
+
+    // Full stored records must be identical.
+    assert_eq!(simple_sub, full_sub);
+
+    // Emitted events must be identical (modulo subscription id).
+    assert_eq!(simple_events.len(), full_events.len());
+    for (a, b) in simple_events.iter().zip(full_events.iter()) {
+        assert_eq!(a.0, b.0);
+        assert_eq!(a.1, b.1);
+    }
+
+    // Resulting token allowance must be identical.
+    assert_eq!(simple_allowance, full_allowance);
 
     // Both subscriptions are immediately chargeable.
     assert!(s.client.is_chargeable(&simple_id));

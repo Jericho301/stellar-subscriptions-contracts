@@ -22,23 +22,29 @@
 #   - A funded demo merchant and subscriber (see examples/README.md).
 #
 # Usage:
-#   ./examples/charge.sh
+#   SUBSCRIPTION_ID=<id> ./examples/charge.sh
 
 set -euo pipefail
+
+if [[ -z "${SUBSCRIPTION_ID:-}" ]]; then
+  echo "Usage: SUBSCRIPTION_ID=<id> ./examples/charge.sh" >&2
+  exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=examples/env.sh
 source "${SCRIPT_DIR}/env.sh"
 
-echo "==> Charging subscription ${SUBSCRIPTION_ID} as merchant ${MERCHANT}"
+echo "==> Charging subscription ${SUBSCRIPTION_ID} as merchant ${DEMO_MERCHANT}"
 echo "    Expect: charge succeeds and moves ${PLAN_AMOUNT} from subscriber to merchant."
 
 stellar contract invoke \
   --id "${SUBSCRIPTION_CONTRACT_ID}" \
-  --source "${MERCHANT}" \
+  --source "${DEMO_MERCHANT}" \
   --network "${NETWORK}" \
   -- \
   charge \
+  --merchant "${DEMO_MERCHANT}" \
   --subscription_id "${SUBSCRIPTION_ID}"
 
 echo
@@ -51,10 +57,11 @@ set +e
 SECOND_CHARGE_OUTPUT="$(
   stellar contract invoke \
     --id "${SUBSCRIPTION_CONTRACT_ID}" \
-    --source "${MERCHANT}" \
+    --source "${DEMO_MERCHANT}" \
     --network "${NETWORK}" \
     -- \
     charge \
+    --merchant "${DEMO_MERCHANT}" \
     --subscription_id "${SUBSCRIPTION_ID}" 2>&1
 )"
 SECOND_CHARGE_STATUS=$?

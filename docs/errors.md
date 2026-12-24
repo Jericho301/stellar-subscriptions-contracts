@@ -171,11 +171,15 @@ error. Quick-reference table:
 | 24 | `AlreadyConfigured` | A link (plan or registry) was already set. |
 | 25 | `PlanContractNotSet` | Non-zero `plan_id` but no plan contract has been linked. |
 | 26 | `RegistryUpdateFailed` | The linked registry rejected the update. |
-| 27 | `InvalidExpiry` | End ledger is not in the future. |
-| 28 | `SubscriptionExpired` | The subscription's end ledger has passed. |
-| 29 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
-| 30 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
-| 31 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 27 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
+| 28 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
+| 29 | `ListTooLarge` | `get_by_subscriber` or `get_by_merchant` would return more than `MAX_LIST_SIZE` entries. |
+| 30 | `SubscriptionExpired` | **EXPIRY** — the subscription's end ledger (`expires_at`) has passed. |
+| 31 | `InvalidExpiry` | `expires_at` is not zero (no expiry) and not in the future. |
+| 32 | `CapNotLowered` | `lower_cap` was given a cap that is not strictly below the current one. |
+| 33 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
+| 34 | `PageTooLarge` | A paginated query requested more entries than `MAX_PAGE_SIZE`. |
+| 35 | `DuplicateSubscriptionId` | `batch_charge` received the same `subscription_id` more than once. |
 
 ---
 
@@ -196,8 +200,9 @@ error. Quick-reference table:
 | 11 | `Overflow` | |
 | 12 | `AlreadyConfigured` | |
 | 13 | `RegistryUpdateFailed` | |
-| 14 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
-| 15 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 14 | `InvalidPageSize` | `limit` is 0 or greater than `MAX_PAGE_SIZE` (`get_active_plans_page` / `get_plans_by_merchant_page` only). |
+| 15 | `PlanAlreadyActive` | `reactivate_plan` on an already-active plan. |
+| 16 | `InvalidDescription` | Description is empty or longer than `MAX_DESCRIPTION_LEN` (256) bytes. |
 
 ---
 
@@ -217,8 +222,9 @@ error. Quick-reference table:
 | 10 | `AlreadyFinal` | Cannot update a Cancelled or Exhausted subscription. |
 | 11 | `Overflow` | |
 | 12 | `PlanAlreadyRegistered` | |
-| 13 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
-| 14 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 13 | `PageSizeTooLarge` | Superseded by `InvalidPageLimit`; kept only so existing error codes stay append-only. |
+| 14 | `InvalidPageLimit` | `limit` must be between 1 and `MAX_PAGE_SIZE` in a registry page view. |
+| 13 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
 
 ---
 
@@ -234,6 +240,24 @@ The token refused the pull. Most common causes:
 
 No state changed; the subscription is still `Active` and the charge can be
 retried once the root cause is fixed.
+
+### "Error(Contract, #35) — DuplicateSubscriptionId"
+
+`batch_charge` was given a list of subscription ids containing the same id
+more than once. The batch is validated up front, so the call is rejected
+before any charge is attempted and no state changes.
+
+Deduplicate the ids in the batch and retry:
+
+```bash
+stellar contract invoke \
+  --id <CONTRACT_ID> \
+  --network testnet \
+  --source merchant-key \
+  -- batch_charge \
+  --merchant GMERCHANT... \
+  --subscription_ids '[1, 2, 3]'
+```
 
 ### "Error(Contract, #11) — IntervalNotElapsed"
 

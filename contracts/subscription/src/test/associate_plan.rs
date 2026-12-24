@@ -41,6 +41,22 @@ fn associates_an_ad_hoc_subscription_whose_terms_match() {
 }
 
 #[test]
+fn associating_increments_the_plan_subscriber_count() {
+    let (s, plans) = with_plans();
+    let plan_id = create_plan(&s, &plans);
+    let sub_id = s.subscribe();
+
+    assert_eq!(plans.get_plan(&plan_id).subscriber_count, 0);
+
+    s.client.associate_plan(&s.subscriber, &sub_id, &plan_id);
+    assert_eq!(plans.get_plan(&plan_id).subscriber_count, 1);
+
+    // Re-associating the same subscription must not double-count.
+    s.client.associate_plan(&s.subscriber, &sub_id, &plan_id);
+    assert_eq!(plans.get_plan(&plan_id).subscriber_count, 1);
+}
+
+#[test]
 fn rejects_mismatched_terms() {
     let (s, plans) = with_plans();
     let plan_id = create_plan(&s, &plans);
