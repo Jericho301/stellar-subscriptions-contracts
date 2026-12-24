@@ -177,6 +177,14 @@ error. Quick-reference table:
 | 30 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
 | 31 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
 | 33 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
+| 27 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
+| 28 | `SubscriptionMerchantEnded` | The merchant ended the subscription; no further charges allowed. |
+| 29 | `ListTooLarge` | `get_by_subscriber` or `get_by_merchant` would return more than `MAX_LIST_SIZE` entries. |
+| 30 | `SubscriptionExpired` | **EXPIRY** — the subscription's end ledger (`expires_at`) has passed. |
+| 31 | `InvalidExpiry` | `expires_at` is not zero (no expiry) and not in the future. |
+| 32 | `CapNotLowered` | `lower_cap` was given a cap that is not strictly below the current one. |
+| 33 | `TooManySubscriptions` | **CAP** — the subscriber already has the maximum number of open (non-cancelled, non-exhausted) subscriptions for this token. Cancel an existing subscription before subscribing again. |
+| 34 | `PageTooLarge` | A paginated query requested more entries than `MAX_PAGE_SIZE`. |
 | 35 | `DuplicateSubscriptionId` | `batch_charge` received the same `subscription_id` more than once. |
 
 ---
@@ -198,8 +206,9 @@ error. Quick-reference table:
 | 11 | `Overflow` | |
 | 12 | `AlreadyConfigured` | |
 | 13 | `RegistryUpdateFailed` | |
-| 14 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
-| 15 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 14 | `InvalidPageSize` | `limit` is 0 or greater than `MAX_PAGE_SIZE` (`get_active_plans_page` / `get_plans_by_merchant_page` only). |
+| 15 | `PlanAlreadyActive` | `reactivate_plan` on an already-active plan. |
+| 16 | `InvalidDescription` | Description is empty or longer than `MAX_DESCRIPTION_LEN` (256) bytes. |
 
 ---
 
@@ -219,8 +228,9 @@ error. Quick-reference table:
 | 10 | `AlreadyFinal` | Cannot update a Cancelled or Exhausted subscription. |
 | 11 | `Overflow` | |
 | 12 | `PlanAlreadyRegistered` | |
-| 13 | `BatchTooLarge` | A batch operation exceeded the maximum number of items allowed. |
-| 14 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
+| 13 | `PageSizeTooLarge` | Superseded by `InvalidPageLimit`; kept only so existing error codes stay append-only. |
+| 14 | `InvalidPageLimit` | `limit` must be between 1 and `MAX_PAGE_SIZE` in a registry page view. |
+| 13 | `PageSizeTooLarge` | A paginated query requested more entries than the maximum page size. |
 
 ---
 

@@ -34,6 +34,10 @@ pub enum Error {
     Overflow = 11,
     /// That plan id has already been registered.
     PlanAlreadyRegistered = 12,
-    /// Page size exceeds maximum allowed.
+    /// Page size exceeds maximum allowed. Superseded by `InvalidPageLimit`;
+    /// kept so existing error decodes keep matching, since codes are
+    /// append-only.
     PageSizeTooLarge = 13,
+    /// Page limit must be between 1 and MAX_PAGE_SIZE.
+    InvalidPageLimit = 14,
 }
